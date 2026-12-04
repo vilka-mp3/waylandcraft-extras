@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.displays.WindowDisplay;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 
@@ -23,6 +24,14 @@ public class CarryGrab extends PointerGrab {
 	private Vec3 smoothPivot = null;
 	private double smoothDistance = 2.0;
 	private long lastNanos = 0L;
+
+	/* The window stays exactly where it was when it was picked up. It only starts
+	 * following the camera (and animating its distance) after the player actually
+	 * moves, so taking a window never makes it jump. */
+	private boolean frozen = true;
+	private Vec3 frozenView = null;
+	private Vec3 frozenPos = null;
+	private double frozenAnchor = 0.0;
 	
 	private boolean rotating = false;
 	private double rotateYawOffset = 0.0;
@@ -48,6 +57,12 @@ public class CarryGrab extends PointerGrab {
 		this.window.anchorDistance = this.smoothDistance;
 		this.smoothPivot = window.pivot;
 		this.lastNanos = System.nanoTime();
+		
+		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+		this.frozen = true;
+		this.frozenView = new Vec3(camera.forwardVector()).normalize();
+		this.frozenPos = camera.position();
+		this.frozenAnchor = window.anchorDistance;
 	}
 	
 	@Override
@@ -64,6 +79,23 @@ public class CarryGrab extends PointerGrab {
 	@Override
 	public void moveWorld(Vec3 pos, Vec3 view, Vec3 up, float yRot, float xRot) throws GrabDroppedException {
 		this.checkValid();
+		
+		if(this.frozen) {
+			Vec3 normalView = view.normalize();
+			boolean looked = frozenView != null && normalView.dot(frozenView) < 0.9995;
+			boolean walked = frozenPos != null && pos.distanceToSqr(frozenPos) > 0.0025;
+			boolean scrolled = Math.abs(window.anchorDistance - frozenAnchor) > 1.0e-4;
+			if(!looked && !walked && !scrolled) {
+				// Keep the window in place, only allow manual rotation with the left button
+				window.rotate(normalView.reverse(), up.reverse());
+				window.applyRotationOffsets(rotateYawOffset, rotatePitchOffset);
+				return;
+			}
+			this.frozen = false;
+			this.smoothPivot = window.pivot;
+			this.smoothDistance = Math.clamp(window.pivot.distanceTo(pos), 0.5d, 20.0d);
+			this.window.anchorDistance = this.smoothDistance;
+		}
 		
 		long now = System.nanoTime();
 		double dt = lastNanos == 0L ? 0.016 : (now - lastNanos) / 1.0e9d;

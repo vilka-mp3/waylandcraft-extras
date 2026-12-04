@@ -32,5 +32,18 @@
 		"modmenu": [
 			"dev.evvie.waylandcraft.extras.ModMenuIntegration"
 		]
+	},
+	"contact": {
+		"homepage": "https://github.com/vilka-mp3/waylandcraft-extras",
+		"sources": "https://github.com/vilka-mp3/waylandcraft-extras",
+		"issues": "https://github.com/vilka-mp3/waylandcraft-extras/issues"
+	},
+	"custom": {
+		"modmenu": {
+			"links": {
+				"waylandcraft_extras.link.original": "https://github.com/EVV1E/waylandcraft"
+			},
+			"update_checker": false
+		}
 	}
 }

@@ -33,6 +33,7 @@ import dev.evvie.waylandcraft.displays.WindowDisplay;
 import dev.evvie.waylandcraft.displays.WindowDisplay.DisplayHitResult;
 import dev.evvie.waylandcraft.extras.AppInfo;
 import dev.evvie.waylandcraft.extras.ExtrasOptions;
+import dev.evvie.waylandcraft.extras.ExtrasIconRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.evvie.waylandcraft.render.RenderUtils;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
@@ -330,7 +331,21 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	public void renderWorld(LevelRenderContext ctx) {
 		if(bridge == null) return;
 		
-		displays.forEach((d) -> d.render(ctx));
+		// Second-person orbit replaces real windows with their inventory-style icons
+		boolean orbit = extrasOrbitActive();
+		for(WindowDisplay display : displays) {
+			if(!orbit) {
+				display.render(ctx);
+				continue;
+			}
+			net.minecraft.resources.Identifier icon = extrasIconFor(display);
+			if(icon != null) {
+				ExtrasIconRenderer.renderIcon(ctx, icon, display.pivot, 0.9f);
+			}
+			else {
+				display.render(ctx);
+			}
+		}
 		
 		// White outline around the active, hovered and pointer-captured window
 		WLCToplevel active = bridge.isActive() ? bridge.getMostRecentFocus() : null;
@@ -1706,13 +1721,33 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	}
 
 	@Unique
-	/* Second-person orbit: in the front view the windows shrink to icon size and
-	 * slowly orbit around the player.
+	/* Second-person orbit: in the front view the applications float around the player
+	 * as their inventory-style icons.
 	 */
-	private boolean extrasTickOrbit(WindowDisplay display) {
+	private static boolean extrasOrbitActive() {
 		if(!ExtrasOptions.orbitIcons) return false;
 		Minecraft minecraft = Minecraft.getInstance();
-		if(minecraft.player == null || minecraft.options.getCameraType() != CameraType.THIRD_PERSON_FRONT) return false;
+		return minecraft.player != null && minecraft.options.getCameraType() == CameraType.THIRD_PERSON_FRONT;
+	}
+
+	@Unique
+	private static net.minecraft.resources.Identifier extrasIconFor(WindowDisplay display) {
+		try {
+			String appId = extrasAppId(display);
+			if(appId == null) return null;
+			dev.evvie.waylandcraft.desktop.DesktopEntry entry = WaylandCraft.instance.xdgManager.forAppId(appId);
+			if(entry == null) return null;
+			return entry.getIcon();
+		}
+		catch(Throwable ignored) {
+			return null;
+		}
+	}
+
+	@Unique
+	private boolean extrasTickOrbit(WindowDisplay display) {
+		if(!extrasOrbitActive()) return false;
+		Minecraft minecraft = Minecraft.getInstance();
 		int count = Math.max(1, displays.size());
 		int index = Math.max(0, displays.indexOf(display));
 		double angle = System.currentTimeMillis() / 1400.0 + index * (Math.PI * 2.0 / count);
@@ -1720,7 +1755,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		double radius = 2.3;
 		Vec3 target = center.add(Math.cos(angle) * radius, Math.sin(angle * 2.0) * 0.35, Math.sin(angle) * radius);
 		display.pivot = display.pivot.add(target.subtract(display.pivot).scale(0.12));
-		display.followScale = 0.22f;
+		display.followScale = 1.0f;
 		display.billboard = true;
 		display.updateGeometry();
 		return true;

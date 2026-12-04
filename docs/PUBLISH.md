@@ -219,7 +219,7 @@ GPLv3 не требует кнопки «donate» или ссылки в инт�
 
 ### 5.1. Собрать артефакты
 
-Текущая версия лежит в `gradle.properties` (`version=0.3.0`). В примерах ниже она обозначена как `<version>`; конкретно сейчас это `0.3.0`.
+Текущая версия лежит в `gradle.properties` (`version=0.4.0`). В примерах ниже она обозначена как `<version>`; конкретно сейчас это `0.4.0`.
 
 ```sh
 ./gradlew build
@@ -249,7 +249,7 @@ ls -lh build/libs/
 ### 5.2. Архив исходников вручную
 
 ```sh
-VERSION="$(sed -n 's/^version=//p' gradle.properties | head -n1)"   # сейчас 0.3.0
+VERSION="$(sed -n 's/^version=//p' gradle.properties | head -n1)"   # сейчас 0.4.0
 mkdir -p dist
 git archive --format=zip --prefix="waylandcraft-extras-${VERSION}/" \
   -o "dist/waylandcraft-extras-${VERSION}-source.zip" HEAD
@@ -268,16 +268,16 @@ git push origin "v${VERSION}"
 ### 5.4. Создать релиз: веб-интерфейс (gh не установлен)
 
 1. Откройте репозиторий → **Releases** → **Draft a new release**.
-2. **Choose a tag** → выберите `v0.3.0` (текущая версия; для другой версии — соответствующий тег) или создайте тег здесь же.
-3. Title: `WaylandCraft Extras 0.3.0`.
+2. **Choose a tag** → выберите `v0.4.0` (текущая версия; для другой версии — соответствующий тег) или создайте тег здесь же.
+3. Title: `WaylandCraft Extras 0.4.0`.
 4. Описание — требования и изменения, например:
 
    > Add-on for WaylandCraft 2.1.0 (Minecraft 26.1.2, Fabric Loader 0.20.1, Java 25, Linux x86_64/Wayland). Requires `waylandcraft-2.1.0.jar` and Fabric API in `mods/`. Adds sectioned settings with a Russian/English switch and optional Mod Menu support, per-camera window layouts, follow mode, carry mode (X), the third-person editor (M), and fixes the Alt+Q capture-overlay crash.
 
 5. **Attach binaries**: приложите файлы из `dist/`:
-   - `waylandcraft-extras-0.3.0.jar`;
-   - `waylandcraft-extras-0.3.0-sources.jar`;
-   - `waylandcraft-extras-0.3.0-source.zip`.
+   - `waylandcraft-extras-0.4.0.jar`;
+   - `waylandcraft-extras-0.4.0-sources.jar`;
+   - `waylandcraft-extras-0.4.0-source.zip`.
 6. **Publish release**.
 
 ### 5.5. Тот же релиз через `gh` (если поставите CLI)
@@ -372,7 +372,7 @@ git grep -I -nE '/home/|/Users/|ghp_|github_pat_|BEGIN .*PRIVATE KEY' -- ':!LICE
 - [ ] `git ls-files -ci --exclude-standard` пусто;
 - [ ] `./gradlew build` проходит (JDK 25, форк WaylandCraft рядом);
 - [ ] `./scripts/release.sh` собрал `dist/` (jar + sources + source.zip + SHA256SUMS);
-- [ ] создан и отправлен тег `v<version>` (`v0.3.0`);
+- [ ] создан и отправлен тег `v<version>` (`v0.4.0`);
 - [ ] релиз на GitHub содержит оба jar и архив исходников;
 - [ ] в описании релиза указаны требования (WaylandCraft 2.1.0, Java 25, Linux x86_64);
 - [ ] `LICENSE` и упоминания EVV1E на месте;

@@ -84,5 +84,6 @@
 	"waylandcraft.key.moveWindow3rd": "Двигать окно (3-е лицо)",
 	"waylandcraft.chat.third_person_only": "Перетаскивание окон работает только в третьем лице (F5)",
 	"waylandcraft.gui.window_drag": "Движение окон",
-	"waylandcraft.gui.window_drag_hint": "Тащи — перенос  •  край — размер  •  колесо — размер  •  Ctrl+колесо — дальность  •  Esc — готово"
+	"waylandcraft.gui.window_drag_hint": "Тащи — перенос  •  край — размер  •  колесо — размер  •  Ctrl+колесо — дальность  •  Esc — готово",
+	"waylandcraft_extras.link.original": "Оригинальный WaylandCraft"
 }
