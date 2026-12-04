@@ -150,8 +150,6 @@ public abstract class WaylandCraftSettingsScreenMixin extends Screen {
 				tr("Followed window goes to the screen edge", "Уводить окно к краю экрана"));
 		extrasInt(content, WaylandCraftSettings.FOLLOW_DISTANCE,
 				tr("Follow distance (blocks)", "Дистанция следования (блоки)"));
-		extrasBool(content, "orbitIcons",
-				tr("Orbit icons in front view (2nd person)", "Иконки по орбите в виде спереди (2-е лицо)"));
 	}
 
 	@Unique
@@ -163,6 +161,8 @@ public abstract class WaylandCraftSettingsScreenMixin extends Screen {
 				tr("Window tracers (ribbon behind moving windows)", "Трейсеры окон (лента за движущимися окнами)"));
 		extrasBool(content, "appParticleColors",
 				tr("Use app colours for Inventory Particles", "Цвета приложения для Inventory Particles"));
+		extrasBool(content, "orbitIcons",
+				tr("Orbit icons in front view (2nd person)", "Иконки по орбите в виде спереди (2-е лицо)"));
 	}
 
 	@Overwrite

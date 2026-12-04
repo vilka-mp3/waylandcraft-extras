@@ -352,11 +352,13 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		WindowDisplay hovered = hoveredDisplay != null ? hoveredDisplay.target : null;
 		WindowDisplay captured = pointerCapture != null ? pointerCapture.display : null;
 		
-		for(WindowDisplay display : displays) {
-			if(!(display.window instanceof WLCToplevel toplevel)) continue;
-			if(toplevel != active && display != hovered && display != captured) continue;
-			
-			display.renderOutline(ctx, 0xFFFFFFFF, 1.0f);
+		if(!orbit) {
+			for(WindowDisplay display : displays) {
+				if(!(display.window instanceof WLCToplevel toplevel)) continue;
+				if(toplevel != active && display != hovered && display != captured) continue;
+				
+				display.renderOutline(ctx, 0xFFFFFFFF, 1.0f);
+			}
 		}
 		
 		extrasRenderTracers(ctx);
