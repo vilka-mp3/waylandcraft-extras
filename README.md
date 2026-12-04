@@ -20,19 +20,9 @@ A client-side add-on for **[WaylandCraft](https://github.com/EVV1E/waylandcraft)
 
 > This is an add-on, not a replacement for the base mod. Both jars are required: `waylandcraft-2.1.0.jar` **and** `waylandcraft-extras-0.4.0.jar`, plus Fabric API.
 
-## Screenshots
+## Screenshot
 
-| Settings (English) | Settings (Russian) |
-| --- | --- |
-| ![Settings EN](docs/screenshots/settings-en.png) | ![Settings RU](docs/screenshots/settings-ru.png) |
-
-| X carry mode: distance | Third-person editor (M) |
-| --- | --- |
-| ![X distance](docs/screenshots/x-distance.png) | ![M editor](docs/screenshots/m-editor.png) |
-
-| Window manager | Mod Menu integration |
-| --- | --- |
-| ![Window manager](docs/screenshots/window-manager.png) | ![Mod Menu](docs/screenshots/modmenu.png) |
+![WaylandCraft Extras in game](docs/screenshots/showcase.png)
 
 ## Features
 
@@ -116,12 +106,14 @@ The native library (`src/main/resources/libwaylandcraft-extras-linux-x86_64.so`)
 
 Release assets (jar + sources jar + source zip) are assembled by `./scripts/release.sh` into `dist/`.
 
-## Links
+## Как внести вклад
 
-- **This project:** https://github.com/vilka-mp3/waylandcraft-extras
-- **Original WaylandCraft:** https://github.com/EVV1E/waylandcraft
-- **Releases:** https://github.com/vilka-mp3/waylandcraft-extras/releases
-- **Issues:** https://github.com/vilka-mp3/waylandcraft-extras/issues
+Полная инструкция — в **[CONTRIBUTING.md](CONTRIBUTING.md)** (полностью на русском). Коротко:
+
+1. Сделай fork и отдельную ветку под одну правку.
+2. Собери проект: JDK 25 и форк WaylandCraft в `../waylandcraft-kill` (или `-Pwc_fork_dir=...`), затем `./gradlew build`.
+3. Проверь изменение в игре (Linux + Wayland) и приложи к PR версии Minecraft/Fabric/базового мода и `logs/latest.log`, если что-то падает.
+4. Один PR — одна логическая правка. Без jar-файлов, секретов и токенов. Лицензия GPLv3 и упоминание WaylandCraft (© EVV1E) сохраняются.
 
 ## License and credits
 
@@ -186,13 +178,6 @@ cd ../waylandcraft-extras && ./gradlew build
 Готовый jar: `build/libs/waylandcraft-extras-0.4.0.jar`. Mod Menu подключается опционально (`-Pmodmenu_jar=...`). Нативная библиотека уже лежит в jar.
 
 Релизные файлы собираются скриптом `./scripts/release.sh` в папку `dist/`.
-
-## Ссылки
-
-- **Репозиторий:** https://github.com/vilka-mp3/waylandcraft-extras
-- **Оригинальный WaylandCraft:** https://github.com/EVV1E/waylandcraft
-- **Релизы:** https://github.com/vilka-mp3/waylandcraft-extras/releases
-- **Проблемы:** https://github.com/vilka-mp3/waylandcraft-extras/issues
 
 ## Лицензия
 
