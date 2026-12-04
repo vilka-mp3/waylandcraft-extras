@@ -36,6 +36,22 @@ dependencies {
 	compileOnly files(waylandcraftClasses)
 }
 
+// Mod Menu integration is optional. It is compiled when the Mod Menu jar is
+// available (local install or -Pmodmenu_jar=/path/to/modmenu.jar); otherwise
+// the integration class is skipped and the mod still works without Mod Menu.
+def modmenuJar = providers.gradleProperty("modmenu_jar").isPresent()
+		? file(providers.gradleProperty("modmenu_jar").get())
+		: file("${rootDir}/libs/modmenu-18.1.0-beta.1.jar")
+if(modmenuJar.exists()) {
+	dependencies {
+		compileOnly files(modmenuJar)
+	}
+}
+else {
+	sourceSets.main.java.exclude "dev/evvie/waylandcraft/extras/ModMenuIntegration.java"
+	logger.lifecycle("Mod Menu jar not found, building without the Mod Menu integration")
+}
+
 processResources {
 	def version = project.version
 	inputs.property "version", version

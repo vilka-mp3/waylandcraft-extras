@@ -3,10 +3,10 @@
 	"id": "waylandcraft_extras",
 	"version": "${version}",
 	"name": "WaylandCraft Extras",
-	"description": "Add-on for WaylandCraft: window layout presets, follow mode, app launcher improvements, clipboard bridge, Discord profile isolation.",
+	"description": "Add-on for WaylandCraft: sectioned settings with a Russian/English switch, per-camera window layouts, carry mode with size/distance, third-person editor, follow mode, Mod Menu integration.",
 	"authors": [
 		"vilka",
-		"EVV1E"
+		"EVV1E (WaylandCraft)"
 	],
 	"environment": "client",
 	"accessWidener": "waylandcraft_extras.classtweaker",
@@ -22,5 +22,11 @@
 		"java": ">=25",
 		"fabric-api": "*",
 		"waylandcraft": ">=2.1.0"
+	},
+	"icon": "assets/waylandcraft_extras/icon.png",
+	"entrypoints": {
+		"modmenu": [
+			"dev.evvie.waylandcraft.extras.ModMenuIntegration"
+		]
 	}
 }

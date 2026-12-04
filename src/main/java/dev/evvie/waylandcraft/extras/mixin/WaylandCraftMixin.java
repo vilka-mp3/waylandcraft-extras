@@ -31,6 +31,7 @@ import dev.evvie.waylandcraft.desktop.XDGDesktopManager;
 import dev.evvie.waylandcraft.displays.AbstractWindowDisplay.AttachState;
 import dev.evvie.waylandcraft.displays.WindowDisplay;
 import dev.evvie.waylandcraft.displays.WindowDisplay.DisplayHitResult;
+import dev.evvie.waylandcraft.extras.ExtrasLang;
 import dev.evvie.waylandcraft.grabs.CarryGrab;
 import dev.evvie.waylandcraft.grabs.DNDGrab;
 import dev.evvie.waylandcraft.grabs.MoveGrab;
@@ -344,7 +345,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		if((useItem = getPlayerUseWindowItem()) != null) {
 			WLCToplevel toplevel = getToplevel(useItem);
 			
-			if(toplevel != null) {
+			if(toplevel != null && toplevel.isAlive()) {
 				WindowDisplay display = getOrCreateDisplay(toplevel);
 				if(!playerWasUsingWindowItem) {
 					display.anchorDistance = 2.0;
@@ -381,7 +382,26 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 			}
 		}
 		
-		displays.removeIf((d) -> !d.isValid());
+		for(int i = displays.size() - 1; i >= 0; i--) {
+			WindowDisplay display = displays.get(i);
+			boolean valid = false;
+			try {
+				valid = display.isValid();
+			}
+			catch(RuntimeException ignored) {}
+			if(valid) continue;
+			 displays.remove(i);
+			// A closed window must not remember its size or place at all
+			boolean alive = false;
+			try {
+				alive = display.window.isAlive();
+			}
+			catch(RuntimeException ignored) {}
+			if(!alive) {
+				String closedAppId = extrasAppId(display);
+				if(closedAppId != null) extrasForgetLayout(closedAppId);
+			}
+		}
 		displays.forEach((d) -> d.updateGeometry());
 		
 		for(WLCPopup popup : bridge.getMappedPopups()) {
@@ -590,6 +610,33 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	}
 
 	@Unique
+	/* Every window that gets closed forgets its size and place completely */
+	private void extrasForgetLayout(String appId) {
+		if(appId == null || appId.isEmpty()) return;
+		com.google.gson.JsonObject object = windowLayoutObject();
+		if(!object.has(appId)) return;
+		object.remove(appId);
+		extrasLayoutDirty = true;
+		extrasFlushLayout(true);
+	}
+
+	@Unique
+	private boolean extrasLayoutResetOnce = false;
+
+	@Unique
+	/* Old layouts would make a freshly opened window appear where it was left in a
+	 * previous session, so they are dropped once on world join.
+	 */
+	private void extrasResetWindowLayoutOnce() {
+		if(extrasLayoutResetOnce) return;
+		extrasLayoutResetOnce = true;
+		windowLayoutCache = new com.google.gson.JsonObject();
+		windowLayoutCacheJson = "{}";
+		extrasLayoutDirty = true;
+		extrasFlushLayout(true);
+	}
+
+	@Unique
 	private static @Nullable double[] extrasReadPlacement(com.google.gson.JsonArray array) {
 		if(array == null || array.size() < 4) return null;
 		int count = Math.min(5, array.size());
@@ -780,18 +827,53 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	private int extrasDistanceFeedbackDir = 0;
 
 	@Unique
-	/* Moves a window away from or towards the player. Returns +1 when it moved away, -1 when it came closer. */
-	private int extrasMoveDisplayDistance(WindowDisplay display, double scrollY) {
+	/* The window whose distance is currently shown in the HUD. The HUD shows the stored
+	 * anchor distance instead of the live player distance, so walking around does not
+	 * make the number jump.
+	 */
+	private WindowDisplay extrasDistanceTracked = null;
+
+	@Unique
+	/* Called when the HUD starts showing a window: pick up its current distance once. */
+	public void extrasTrackDisplayDistance(WindowDisplay display) {
+		if(display == extrasDistanceTracked) return;
+		extrasDistanceTracked = display;
+		if(display == null || Minecraft.getInstance().player == null) return;
+		double actual = display.pivot.distanceTo(Minecraft.getInstance().player.position().add(0, 1.2, 0));
+		display.anchorDistance = Math.clamp(actual, 0.5d, 20.0d);
+	}
+
+	@Unique
+	/* Moves a window away from or towards the player and keeps the remembered distance in
+	 * sync. While carrying, the carry grab owns the window position, so only the anchor
+	 * distance is changed there. Returns +1 when it moved away, -1 when it came closer.
+	 */
+	private int extrasChangeDistance(WindowDisplay display, double scrollY) {
 		Minecraft minecraft = Minecraft.getInstance();
 		if(display == null || minecraft.player == null) return 0;
 		Vec3 playerPos = minecraft.player.position().add(0, 1.2, 0);
-		double before = display.pivot.distanceTo(playerPos);
-		Vec3 dir = display.pivot.subtract(playerPos);
-		if(dir.lengthSqr() < 1.0E-4) dir = new Vec3(0, 0, 1);
-		display.pivot = display.pivot.add(dir.normalize().scale(scrollY * 0.35));
-		display.updateGeometry();
-		double after = display.pivot.distanceTo(playerPos);
-		return after >= before ? 1 : -1;
+		double step = scrollY * 0.5;
+		extrasDistanceTracked = display;
+
+		if(pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carry && carry.window == display) {
+			// The carry grab positions the window every frame from anchorDistance
+			display.anchorDistance = Math.clamp(display.anchorDistance + step, 0.5d, 20.0d);
+			return step >= 0 ? 1 : -1;
+		}
+
+		double target = Math.clamp(display.anchorDistance + step, 0.5d, 20.0d);
+		if(display.following && display.followManualOffset != null) {
+			// Followed windows are moved by the follow spring, so shift the manual offset
+			display.followManualOffset = display.followManualOffset.add(0, 0, step);
+		}
+		else {
+			Vec3 dir = display.pivot.subtract(playerPos);
+			if(dir.lengthSqr() < 1.0E-4) dir = new Vec3(0, 0, 1);
+			display.pivot = playerPos.add(dir.normalize().scale(target));
+			display.updateGeometry();
+		}
+		display.anchorDistance = target;
+		return step >= 0 ? 1 : -1;
 	}
 
 	@Unique
@@ -836,30 +918,37 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		int cyan = 0xFF55D8FF;
 		int orange = 0xFFFFAA33;
 
-		extrasHudLine(context, font, x, y, "X + ЛКМ — взять и перетащить окно", white);
+		extrasTrackDisplayDistance(display);
+
+		extrasHudLine(context, font, x, y, ExtrasLang.tr("X + LMB: pick up / drag a window", "X + ЛКМ — взять и перетащить окно"), white);
 		y += step;
-		extrasHudLine(context, font, x, y, "ЛКМ — вращать окно (пока несёшь)", gray);
+		extrasHudLine(context, font, x, y, ExtrasLang.tr("LMB: rotate the window while carried", "ЛКМ — вращать окно (пока несёшь)"), gray);
 		y += step;
-		extrasHudLine(context, font, x, y, "колесо — размер окна", gray);
+		extrasHudLine(context, font, x, y, ExtrasLang.tr("Wheel: window size", "колесо — размер окна"), gray);
 		y += step;
-		extrasHudLine(context, font, x, y, "Alt + колесо — размер окна под прицелом", gray);
+		extrasHudLine(context, font, x, y, ExtrasLang.tr("Alt + wheel: size of the aimed window", "Alt + колесо — размер окна под прицелом"), gray);
 		y += step;
-		extrasHudLine(context, font, x, y, "Ctrl + колесо — дистанция окна", gray);
+		extrasHudLine(context, font, x, y, ExtrasLang.tr("Ctrl + wheel: window distance", "Ctrl + колесо — дистанция окна"), gray);
 		y += step;
-		extrasHudLine(context, font, x, y, "R — вкл/выкл следование, M — редактор (3-е лицо)", gray);
+		extrasHudLine(context, font, x, y, ExtrasLang.tr("R: follow on/off, M: editor (3rd person)", "R — вкл/выкл следование, M — редактор (3-е лицо)"), gray);
 		y += step;
 
 		long now = System.currentTimeMillis();
 		int sizeColor = now < extrasSizeFeedbackUntil ? (extrasSizeFeedbackDir > 0 ? green : red) : white;
-		String size = display == null ? "наведись на окно, чтобы менять размер" : String.format("размер x%.2f", display.zoom);
-		String sizeDir = now < extrasSizeFeedbackUntil ? (extrasSizeFeedbackDir > 0 ? "  БОЛЬШЕ" : "  МЕНЬШЕ") : "";
+		String size = display == null
+				? ExtrasLang.tr("aim at a window to change its size", "наведись на окно, чтобы менять размер")
+				: String.format(ExtrasLang.tr("size x%.2f", "размер x%.2f"), display.zoom);
+		String sizeDir = now < extrasSizeFeedbackUntil
+				? (extrasSizeFeedbackDir > 0 ? ExtrasLang.tr("  BIGGER", "  БОЛЬШЕ") : ExtrasLang.tr("  SMALLER", "  МЕНЬШЕ"))
+				: "";
 		extrasHudLine(context, font, x, y, size + sizeDir, sizeColor);
 		y += step;
 
 		int distanceColor = now < extrasDistanceFeedbackUntil ? (extrasDistanceFeedbackDir > 0 ? orange : cyan) : white;
-		double distanceValue = display == null || minecraft.player == null ? 0.0 : display.pivot.distanceTo(minecraft.player.position().add(0, 1.2, 0));
-		String distance = display == null ? "" : String.format("дистанция %.2f", distanceValue);
-		String distanceDir = now < extrasDistanceFeedbackUntil ? (extrasDistanceFeedbackDir > 0 ? "  ДАЛЬШЕ" : "  БЛИЖЕ") : "";
+		String distance = display == null ? "" : String.format(ExtrasLang.tr("distance %.2f", "дистанция %.2f"), display.anchorDistance);
+		String distanceDir = now < extrasDistanceFeedbackUntil
+				? (extrasDistanceFeedbackDir > 0 ? ExtrasLang.tr("  FURTHER", "  ДАЛЬШЕ") : ExtrasLang.tr("  CLOSER", "  БЛИЖЕ"))
+				: "";
 		extrasHudLine(context, font, x, y, distance + distanceDir, distanceColor);
 	}
 
@@ -999,8 +1088,16 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		WindowDisplay best = null;
 		double bestDistance = 24.0;
 		
-		for(WindowDisplay display : displays) {
-			DisplayHitResult hit = display.intersect(pos, look);
+		for(WindowDisplay display : new ArrayList<>(displays)) {
+			DisplayHitResult hit;
+			try {
+				if(!display.isValid()) continue;
+				hit = display.intersect(pos, look);
+			}
+			catch(RuntimeException e) {
+				// The native surface can disappear between frames: skip it instead of crashing
+				continue;
+			}
 			if(hit == null || hit.isMiss()) continue;
 			double distance = hit.position.distanceTo(pos);
 			if(distance < bestDistance) {
@@ -1055,6 +1152,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 
 	@Overwrite
 	private void onClientJoin(ClientPacketListener listener, PacketSender sender, Minecraft minecraft) {
+		extrasResetWindowLayoutOnce();
 		minecraft.getChatListener().handleSystemMessage(Component.translatable("waylandcraft.chat.compositor_running", waylandSocket), false);
 		if(x11Display != null) minecraft.getChatListener().handleSystemMessage(Component.translatable("waylandcraft.chat.xwayland_running", x11Display), false);
 		itemManager.giveItemsIfMissing(bridge.getMappedToplevels());
@@ -1108,8 +1206,12 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 				display.followManualOffset = new Vec3(delta.dot(rightBody), delta.y, delta.dot(forwardBody));
 			}
 			else {
-				display.pivot = pos.add(look.scale(2.5));
-				display.rotate(look.reverse(), up.reverse());
+				// New windows always appear right in front of the player's face
+				LocalPlayer player = Minecraft.getInstance().player;
+				Vec3 eye = player.getEyePosition();
+				Vec3 view = player.getViewVector(1.0f).normalize();
+				display.pivot = eye.add(view.scale(2.5));
+				display.rotate(view.reverse(), up.reverse());
 				display.resolveIntoFreeSpace(true);
 				display.followManualOffset = null;
 			}
@@ -1182,8 +1284,16 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		
 		DisplayHitResult finalHitResult = null;
 		double finalDistance = Double.POSITIVE_INFINITY;
-		for(WindowDisplay display : displays) {
-			DisplayHitResult hit = display.intersect(pos, look);
+		for(WindowDisplay display : new ArrayList<>(displays)) {
+			DisplayHitResult hit;
+			try {
+				if(!display.isValid()) continue;
+				hit = display.intersect(pos, look);
+			}
+			catch(RuntimeException e) {
+				// The native surface can disappear between frames: skip it instead of crashing
+				continue;
+			}
 			if(hit == null || hit.isMiss()) continue;
 			
 			double dist = hit.position.distanceToSqr(pos);
@@ -1363,7 +1473,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		// X mode: plain wheel changes the window size, Ctrl + wheel changes the distance
 		if(pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carriedGrab && carriedGrab.window != null) {
 			if(ctrlDown) {
-				extrasPulseDistance(extrasMoveDisplayDistance(carriedGrab.window, scrollY));
+				extrasPulseDistance(extrasChangeDistance(carriedGrab.window, scrollY));
 			}
 			else {
 				carriedGrab.window.zoomBy(-scrollY);
@@ -1375,8 +1485,9 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		
 		// X is held over a window without carrying it yet: same controls
 		if(xHeld && hoveredDisplay != null && hoveredDisplay.dist >= 0) {
+			extrasTrackDisplayDistance(hoveredDisplay.target);
 			if(ctrlDown) {
-				extrasPulseDistance(extrasMoveDisplayDistance(hoveredDisplay.target, scrollY));
+				extrasPulseDistance(extrasChangeDistance(hoveredDisplay.target, scrollY));
 			}
 			else {
 				hoveredDisplay.target.zoomBy(-scrollY);

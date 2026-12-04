@@ -72,5 +72,9 @@ desktop.ini
 # tracked. Do not add a general "*.so" rule here without this exception.
 !src/main/resources/libwaylandcraft-extras-linux-x86_64.so
 
+# Precompiled nested enum class that has to be shipped as a resource: it cannot
+# be produced by the mixin compiler, so a fresh clone needs it in the repo.
+!src/main/resources/dev/evvie/waylandcraft/displays/*.class
+
 # packaged jars (build artifacts)
 dist/

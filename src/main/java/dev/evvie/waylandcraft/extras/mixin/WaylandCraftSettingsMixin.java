@@ -37,6 +37,9 @@ public abstract class WaylandCraftSettingsMixin {
 	boolean faceMeByDefault = false;
 
 	@Unique
+	boolean modLanguageRussian = false;
+
+	@Unique
 	String followSide = "right";
 
 	@Unique

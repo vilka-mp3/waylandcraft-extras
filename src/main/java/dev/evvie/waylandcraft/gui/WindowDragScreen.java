@@ -5,6 +5,7 @@ import org.lwjgl.glfw.GLFW;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import dev.evvie.waylandcraft.WaylandCraft;
+import dev.evvie.waylandcraft.extras.ExtrasLang;
 import dev.evvie.waylandcraft.displays.WindowDisplay;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -42,6 +43,7 @@ public class WindowDragScreen extends Screen {
 	private long distanceFeedbackUntil = 0L;
 	private int distanceFeedbackDir = 0;
 	private WindowDisplay feedbackDisplay = null;
+	private WindowDisplay distanceTracked = null;
 	private boolean wasBillboard = false;
 	private double resizeStartMouseX = 0.0;
 	private double resizeStartMouseY = 0.0;
@@ -127,8 +129,14 @@ public class WindowDragScreen extends Screen {
 		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
 		WindowDisplay best = null;
 		double bestDepth = Double.MAX_VALUE;
-		for(WindowDisplay display : wlc.displays) {
-			double[][] quad = screenQuad(display);
+		for(WindowDisplay display : new java.util.ArrayList<>(wlc.displays)) {
+			double[][] quad;
+			try {
+				quad = screenQuad(display);
+			}
+			catch(RuntimeException e) {
+				continue;
+			}
 			if(quad == null) continue;
 			if(!inside(quad, mouseX, mouseY)) continue;
 			
@@ -147,8 +155,14 @@ public class WindowDragScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float partialTicks) {
 		hovered = displayAt(mouseX, mouseY);
 		
-		for(WindowDisplay display : wlc.displays) {
-			double[][] quad = screenQuad(display);
+		for(WindowDisplay display : new java.util.ArrayList<>(wlc.displays)) {
+			double[][] quad;
+			try {
+				quad = screenQuad(display);
+			}
+			catch(RuntimeException e) {
+				continue;
+			}
 			if(quad == null) continue;
 			
 			boolean active = display == dragging;
@@ -159,7 +173,9 @@ public class WindowDragScreen extends Screen {
 			outline(context, quad, color);
 		}
 		
-		Component hint = Component.translatable("waylandcraft.gui.window_drag_hint");
+		Component hint = Component.literal(ExtrasLang.tr(
+				"Drag: move  |  edge: resize  |  wheel: size  |  Ctrl+wheel: distance  |  Esc: done",
+				"Тащи — перенос  |  край — размер  |  колесо — размер  |  Ctrl+колесо — дистанция  |  Esc — готово"));
 		context.text(font, hint, width / 2 - font.width(hint) / 2, height - 28, ARGB.color(0xDD, 0xFF, 0xFF, 0xFF));
 
 		WindowDisplay shown = dragging != null ? dragging : (hovered != null ? hovered : feedbackDisplay);
@@ -171,18 +187,27 @@ public class WindowDragScreen extends Screen {
 			int orange = ARGB.color(0xFF, 0xFF, 0xAA, 0x33);
 			int white = ARGB.color(0xFF, 0xE8, 0xE8, 0xE8);
 
+			// The distance line shows the stored distance and is picked up once per window,
+			// so moving the player or the window does not make the number jump around
+			if(shown != distanceTracked) {
+				distanceTracked = shown;
+				if(Minecraft.getInstance().player != null) {
+					double actual = shown.pivot.distanceTo(Minecraft.getInstance().player.position().add(0, 1.2, 0));
+					shown.anchorDistance = Math.clamp(actual, 0.5d, 20.0d);
+				}
+			}
+
 			boolean sizeActive = now < sizeFeedbackUntil;
 			int sizeColor = sizeActive ? (sizeFeedbackDir > 0 ? green : red) : white;
-			String sizeText = String.format("размер x%.2f", shown.zoom * shown.thirdScale)
-					+ (sizeActive ? (sizeFeedbackDir > 0 ? "  БОЛЬШЕ" : "  МЕНЬШЕ") : "");
+			String sizeText = String.format(ExtrasLang.tr("size x%.2f", "размер x%.2f"), shown.zoom * shown.thirdScale)
+					+ (sizeActive ? (sizeFeedbackDir > 0 ? ExtrasLang.tr("  BIGGER", "  БОЛЬШЕ") : ExtrasLang.tr("  SMALLER", "  МЕНЬШЕ")) : "");
 			Component sizeLine = Component.literal(sizeText);
 			context.text(font, sizeLine, width / 2 - font.width(sizeLine) / 2, height - 52, sizeColor);
 
 			boolean distanceActive = now < distanceFeedbackUntil;
 			int distanceColor = distanceActive ? (distanceFeedbackDir > 0 ? orange : cyan) : white;
-			double distance = Minecraft.getInstance().player == null ? 0.0 : shown.pivot.distanceTo(Minecraft.getInstance().player.position().add(0, 1.2, 0));
-			String distanceText = String.format("дистанция %.2f", distance)
-					+ (distanceActive ? (distanceFeedbackDir > 0 ? "  ДАЛЬШЕ" : "  БЛИЖЕ") : "");
+			String distanceText = String.format(ExtrasLang.tr("distance %.2f", "дистанция %.2f"), shown.anchorDistance)
+					+ (distanceActive ? (distanceFeedbackDir > 0 ? ExtrasLang.tr("  FURTHER", "  ДАЛЬШЕ") : ExtrasLang.tr("  CLOSER", "  БЛИЖЕ")) : "");
 			Component distanceLine = Component.literal(distanceText);
 			context.text(font, distanceLine, width / 2 - font.width(distanceLine) / 2, height - 64, distanceColor);
 		}
@@ -340,12 +365,18 @@ public class WindowDragScreen extends Screen {
 					|| InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_RIGHT_CONTROL);
 			
 			if(ctrl) {
-				// Ctrl + wheel moves the window further away or closer
-				double beforeDistance = Minecraft.getInstance().player == null ? 0.0
-						: display.pivot.distanceTo(Minecraft.getInstance().player.position().add(0, 1.2, 0));
+				// Ctrl + wheel changes the stored distance of the window and moves it there
 				distanceFeedbackUntil = System.currentTimeMillis() + 1200L;
 				feedbackDisplay = display;
 				double step = scrollY * 0.5;
+				if(display != distanceTracked) {
+					distanceTracked = display;
+					if(Minecraft.getInstance().player != null) {
+						double actual = display.pivot.distanceTo(Minecraft.getInstance().player.position().add(0, 1.2, 0));
+						display.anchorDistance = Math.clamp(actual, 0.5d, 20.0d);
+					}
+				}
+				double target = Math.clamp(display.anchorDistance + step, 0.5d, 20.0d);
 				if(display.following) {
 					if(display.followManualOffset == null && Minecraft.getInstance().player != null) {
 						Vec3 delta = display.pivot.subtract(Minecraft.getInstance().player.position());
@@ -358,14 +389,14 @@ public class WindowDragScreen extends Screen {
 						display.followManualOffset = display.followManualOffset.add(0, 0, step);
 					}
 				}
-				else {
-					Vec3 forward = new Vec3(Minecraft.getInstance().gameRenderer.getMainCamera().forwardVector()).normalize();
-					display.pivot = display.pivot.add(forward.scale(step));
+				else if(Minecraft.getInstance().player != null) {
+					Vec3 playerPos = Minecraft.getInstance().player.position().add(0, 1.2, 0);
+					Vec3 dir = display.pivot.subtract(playerPos);
+					if(dir.lengthSqr() < 1.0E-4) dir = new Vec3(0, 0, 1);
+					display.pivot = playerPos.add(dir.normalize().scale(target));
 				}
-				if(Minecraft.getInstance().player != null) {
-					double afterDistance = display.pivot.distanceTo(Minecraft.getInstance().player.position().add(0, 1.2, 0));
-					distanceFeedbackDir = afterDistance >= beforeDistance ? 1 : -1;
-				}
+				display.anchorDistance = target;
+				distanceFeedbackDir = step >= 0 ? 1 : -1;
 			}
 			else {
 				// Size changes in the third-person editor stay in third person and are saved

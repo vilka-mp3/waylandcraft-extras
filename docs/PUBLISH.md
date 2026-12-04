@@ -1,22 +1,22 @@
 # Публикация WaylandCraft Extras на GitHub
 
-Пошаговая инструкция: создать репозиторий, залить исходники, собрать и опубликовать релиз.
+Практическая инструкция: как аутентифицироваться, создать **приватный** репозиторий `waylandcraft-extras`, залить исходники и оформить релиз с исходниками и собранным jar. Репозиторий уже инициализирован (ветка `main`, коммиты есть), поэтому команды `git init` не нужны.
 
-Все команды выполняются из корня проекта:
+Все команды выполняются из корня проекта. Замените `<USER>` на ваш GitHub-логин (для этого проекта — `vilka`, если аккаунт называется иначе, подставьте свой). Пути с пробелами и кириллицей берите в кавычки.
 
 ```sh
-cd "/home/vilka/Проекты/waylandcraft-extras"
+cd "путь/к/waylandcraft-extras"
 ```
 
-Замените `<USER>` на ваш GitHub-логин, `<REPO>` — на имя репозитория (рекомендуется `waylandcraft-extras`). Пути с пробелами и кириллицей берите в кавычки.
+> **Состояние этой машины:** `gh` не установлен, каталог `~/.ssh` пуст, credential helper не настроен, токена GitHub нет. Поэтому push с этой машины (в том числе агентом/Lead) без вашей аутентификации невозможен — шаги 1–3 (ключ или токен) выполняете вы. На саму сборку и на файлы репозитория это не влияет.
 
 ## 0. Что понадобится
 
 - `git` (`git --version`);
 - аккаунт GitHub;
 - JDK 25 для локальной сборки (`java -version` → 25);
-- по желанию GitHub CLI (`gh --version`) — упрощает создание репозитория и релизов;
-- SSH-ключ **или** personal access token.
+- **SSH-ключ** (вариант A) **или** personal access token (вариант B);
+- по желанию GitHub CLI (`gh`) — упрощает создание релиза.
 
 Если имя и e-mail ещё не настроены в git:
 
@@ -25,127 +25,158 @@ git config --global user.name "Ваше Имя"
 git config --global user.email "you@example.com"
 ```
 
-## 1. Создайте пустой репозиторий на GitHub
+Уже сделанные коммиты подписаны как `vilka <vilka@cachyos>`. Для приватного репозитория это нормально; для будущих коммитов при желании укажите GitHub-noreply адрес (`git config user.email "..."`). Переписывать историю ради этого не нужно.
 
-**Через веб-интерфейс:**
+## 1. Вариант A — SSH (рекомендуется)
 
-1. GitHub → **New repository**.
-2. Repository name: `waylandcraft-extras` (или `<REPO>`).
-3. Visibility: **Public** (открытый исходный код) или Private.
-4. **Не** включайте «Add a README file», «Add .gitignore» и «Choose a license» — репозиторий должен быть пустым, иначе первый push упрётся в чужую историю.
-5. **Create repository**.
+### 1.1. Что такое SSH
 
-**Или через gh:**
+SSH (Secure Shell) — протокол защищённого доступа. Для GitHub он работает так: у вас на компьютере есть **пара ключей** — приватный (`~/.ssh/id_ed25519`, никому не передаётся) и публичный (`~/.ssh/id_ed25519.pub`). Публичный ключ вы добавляете в свой аккаунт GitHub. При подключении Git доказывает GitHub, что владеет приватным ключом, и пароль по сети не передаётся. GitHub узнаёт вас по ключу, а не по логину/паролю.
+
+### 1.2. Сгенерировать ключ
 
 ```sh
-gh repo create <USER>/<REPO> --public \
-  --description "WaylandCraft Extras — add-on for WaylandCraft 2.1.0"
+ssh-keygen -t ed25519 -C "github@example.com"
 ```
 
-Команда создаёт пустой репозиторий на GitHub; remote `origin` добавим вручную ниже (без флага `--source` gh не привязывает локальную папку).
+- `-t ed25519` — современный тип ключа;
+- `-C "..."` — комментарий-метка, удобно указать e-mail или «work laptop».
 
-## 2. Проверьте, что попадёт в коммит
+Нажмите Enter, чтобы принять путь по умолчанию (`~/.ssh/id_ed25519`). Парольную фразу (passphrase) можно задать — тогда её спросят при использовании ключа; можно оставить пустой.
 
-```sh
-git init -b main
-git add .
-git status --short
-```
-
-Убедитесь, что:
-
-- `build/`, `.gradle/`, `run/`, `logs/` **не** попали в индекс;
-- `src/main/resources/libwaylandcraft-extras-linux-x86_64.so` **попал** — это поставляемая нативная библиотека, она должна быть в репозитории;
-- `gradle/wrapper/gradle-wrapper.jar` **попал** — без него не работает `./gradlew`;
-- в diff нет токенов, паролей и лишних jar-файлов.
-
-Быстрая проверка игнорирования:
+Загрузите ключ в агент и скопируйте публичную часть:
 
 ```sh
-git check-ignore -v src/main/resources/libwaylandcraft-extras-linux-x86_64.so \
-  || echo "OK: .so не игнорируется"
-git ls-files | grep -E '\.so$'
-```
-
-## 3. Настройте аутентификацию (один из вариантов)
-
-### Вариант A — SSH (рекомендуется)
-
-```sh
-ssh-keygen -t ed25519 -C "github@example.com"   # Enter, Enter, Enter (passphrase — по желанию)
 eval "$(ssh-agent -s)"
 ssh-add ~/.ssh/id_ed25519
 cat ~/.ssh/id_ed25519.pub
 ```
 
-Скопируйте вывод и добавьте ключ: GitHub → **Settings → SSH and GPG keys → New SSH key**.
+### 1.3. Добавить ключ на GitHub
 
-Проверка:
+1. GitHub → аватар → **Settings**.
+2. Слева **SSH and GPG keys** → **New SSH key**.
+3. Title — любое (например, «CachyOS»), Key type — **Authentication Key**.
+4. Вставьте строку из `cat ~/.ssh/id_ed25519.pub` целиком (начинается с `ssh-ed25519 ...`) → **Add SSH key**.
+
+### 1.4. Проверить
 
 ```sh
 ssh -T git@github.com
-# Hi <USER>! You've successfully authenticated, but GitHub does not provide shell access.
 ```
 
-Remote для SSH:
+Ожидаемый ответ:
 
-```sh
-git remote add origin git@github.com:<USER>/<REPO>.git
+```
+Hi <USER>! You've successfully authenticated, but GitHub does not provide shell access.
 ```
 
-### Вариант B — HTTPS + personal access token
+Если видите `Permission denied (publickey)` — ключ не добавлен или не загружен в агент: `ssh-add ~/.ssh/id_ed25519`, затем повторите проверку.
 
-1. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-2. Repository access: только `<USER>/<REPO>`; Permissions → **Contents: Read and write** (нужно для push и релизов).
-3. Скопируйте токен — он показывается один раз.
-4. Настройте remote:
-
-   ```sh
-   git remote add origin https://github.com/<USER>/<REPO>.git
-   git config --global credential.helper store
-   # Безопаснее, если установлен libsecret:
-   # git config --global credential.helper libsecret
-   ```
-
-При первом `git push` введите логин и **токен вместо пароля**.
-
-> `credential.helper store` хранит токен в `~/.git-credentials` открытым текстом. Не используйте этот вариант на чужой машине. Токен в URL (`https://<TOKEN>@github.com/...`) и в файлах репозитория — тоже плохая идея; при утечке сразу отзовите токен.
-
-### Вариант C — GitHub CLI
+### 1.5. Remote для push
 
 ```sh
-gh auth login          # GitHub.com → HTTPS → Login with a web browser
-gh auth setup-git      # git будет использовать gh как credential helper
+git remote add origin git@github.com:<USER>/waylandcraft-extras.git
 ```
 
-После этого можно создавать репозитории и релизы прямо из терминала.
-
-## 4. Первый коммит и push
+Если remote `origin` уже существует, замените адрес:
 
 ```sh
-cd "/home/vilka/Проекты/waylandcraft-extras"
-git init -b main            # основная ветка называется main
-git add .
-git commit -m "WaylandCraft Extras 0.2.0"
-git remote add origin git@github.com:<USER>/<REPO>.git   # SSH
-# или: git remote add origin https://github.com/<USER>/<REPO>.git
+git remote set-url origin git@github.com:<USER>/waylandcraft-extras.git
+```
+
+## 2. Вариант B — HTTPS + personal access token
+
+### 2.1. Что такое токен и где его взять
+
+Personal access token (PAT) — временный пароль для Git/API. Обычный пароль GitHub для `git push` больше не подходит.
+
+1. GitHub → аватар → **Settings**.
+2. Слева внизу **Developer settings**.
+3. **Personal access tokens**:
+   - **Fine-grained tokens** → **Generate new token** — рекомендуемый вариант;
+   - либо **Tokens (classic)** → **Generate new token (classic)** — проще, но права шире.
+4. Fine-grained: **Repository access** → *Only select repositories* → `waylandcraft-extras`; **Permissions** → **Contents: Read and write** (этого достаточно для push и релизов).
+5. Classic: отметьте галочку **`repo`** (полный доступ к приватным репозиториям).
+6. **Generate token** и сразу скопируйте — токен показывается один раз.
+
+### 2.2. Как использовать токен, не сохраняя его в репозитории
+
+Переключите remote на HTTPS:
+
+```sh
+git remote set-url origin https://github.com/<USER>/waylandcraft-extras.git
+```
+
+При первом `git push` Git спросит логин и пароль — введите логин GitHub и **токен вместо пароля**.
+
+Чтобы не вводить токен каждый раз, есть помощники (credential helpers):
+
+```sh
+# Временно кэшировать в памяти (по умолчанию 15 минут):
+git config --global credential.helper cache
+# Хранить во встроенном хранилище ОС (если установлен libsecret):
+git config --global credential.helper libsecret
+```
+
+**Не используйте** `git config --global credential.helper store` (помощник `git-credential-store`), если не готовы, что токен ляжет открытым текстом в `~/.git-credentials`: любой процесс от вашего имени сможет его прочитать. Не используйте `cache` на общей машине дольше 15 минут. Ещё хуже — токен в URL remote (`https://<TOKEN>@github.com/...`) или в файлах репозитория: он попадёт в `git remote -v`, историю shell и резервные копии. При утечке токена сразу отзовите его в **Settings → Developer settings → Personal access tokens**.
+
+## 3. Создать приватный репозиторий и залить исходники
+
+### 3.1. Репозиторий
+
+**Через веб-интерфейс:**
+
+1. GitHub → **New repository**.
+2. Repository name: `waylandcraft-extras`.
+3. Visibility: **Private** (доступ только у вас; позже можно открыть).
+4. **Не** включайте «Add a README file», «Add .gitignore» и «Choose a license» — репозиторий должен быть пустым, иначе первый push упрётся в чужую историю.
+5. **Create repository**.
+
+### 3.2. Проверить, что уходит в push
+
+```sh
+git status --short
+git ls-files | head -50
+```
+
+Убедитесь, что:
+
+- `build/`, `dist/`, `.gradle/`, `run/`, `logs/` **не** попали в индекс (они в `.gitignore`);
+- `src/main/resources/libwaylandcraft-extras-linux-x86_64.so` **попал** — это поставляемая нативная библиотека, она должна быть в репозитории;
+- `gradle/wrapper/gradle-wrapper.jar` **попал** — без него не работает `./gradlew`;
+- в diff нет токенов, паролей, личных файлов и лишних jar-файлов.
+
+Быстрая проверка игнорирования и секретов:
+
+```sh
+git check-ignore -v build dist .gradle
+git ls-files -ci --exclude-standard          # пусто = всё ок
+git grep -I -nE '/home/|/Users/|ghp_|github_pat_|BEGIN .*PRIVATE KEY' -- ':!LICENSE' || true
+```
+
+### 3.3. Первый push
+
+```sh
+git remote add origin git@github.com:<USER>/waylandcraft-extras.git   # SSH
 git push -u origin main
 ```
 
-Одной строкой (SSH, после создания пустого репозитория):
+Или с HTTPS и токеном:
 
 ```sh
-git init -b main && git add . && git commit -m "WaylandCraft Extras 0.2.0" && git remote add origin git@github.com:<USER>/<REPO>.git && git push -u origin main
-```
-
-Если `origin` уже существует:
-
-```sh
-git remote set-url origin git@github.com:<USER>/<REPO>.git
+git remote set-url origin https://github.com/<USER>/waylandcraft-extras.git
 git push -u origin main
 ```
 
-## 5. Проверка
+Если `main` в удалённом репозитории не пустой (например, вы всё же создали его с README):
+
+```sh
+git pull --rebase origin main
+git push -u origin main
+```
+
+Проверка:
 
 ```sh
 git remote -v
@@ -153,105 +184,196 @@ git log --oneline -1
 git status
 ```
 
-На GitHub должны появиться `README.md`, `LICENSE`, `CONTRIBUTING.md`, `docs/`, `.github/workflows/build.yml` и нативная `.so`.
+## 4. Лицензия GPLv3 — что это значит на практике
 
-## 6. GitHub Release с собранным jar
+### 4.1. Что разрешает и что требует
 
-Релиз — это страница с файлами; пользователи скачивают jar оттуда, а не собирают исходники.
+GNU GPL v3 — сильная копилефт-лицензия. Простыми словами:
 
-1. Соберите jar (см. README, раздел «Сборка из исходников»):
+- **Разрешает:** использовать программу для любых целей, изучать и менять исходники, распространять копии и изменённые версии, в том числе за деньги.
+- **Требует:** при распространении (публикация jar, релиз, передача другу) предоставить получателю **исходный код** под той же лицензией GPLv3, сохранить текст `LICENSE` и уведомления об авторстве, а также отметить внесённые изменения.
+- **Запрещает:** распространять бинарник без исходников (или письменного предложения их предоставить) и навязывать дополнительные ограничения поверх GPL.
 
-   ```sh
-   ./gradlew build
-   ls -lh build/libs/
-   ```
+### 4.2. Почему дополнение обязано оставаться GPLv3
 
-2. Создайте тег и релиз через `gh`:
+WaylandCraft распространяется по GPLv3 (© EVV1E). Дополнение:
 
-   ```sh
-   git tag -a v0.2.0 -m "WaylandCraft Extras 0.2.0"
-   git push origin v0.2.0
-   gh release create v0.2.0 \
-     build/libs/waylandcraft-extras-0.2.0.jar \
-     build/libs/waylandcraft-extras-0.2.0-sources.jar \
-     --title "WaylandCraft Extras 0.2.0" \
-     --notes "Add-on for WaylandCraft 2.1.0 (Minecraft 26.1.2, Fabric, Java 25). Requires the base mod waylandcraft-2.1.0.jar in mods/."
-   ```
+- через миксины и access widener **встраивается в классы WaylandCraft** и вызывает их внутренние методы — то есть образует с базовым модом единую производную/комбинированную работу;
+- поставляет **нативную библиотеку**, собранную из форка нативного кода WaylandCraft.
 
-3. Либо через веб: **Releases → Draft a new release → Choose a tag** (создать новый) → прикрепить jar в **Attach binaries** → **Publish release**.
+Производная работа от GPLv3-кода при распространении должна распространяться под GPLv3. Перелицензировать её в MIT/проприетарную нельзя.
 
-В описании релиза укажите требования, список изменений и ссылку на базовый мод. **Не прикладывайте** jar базового мода — пользователи берут его с официальной страницы WaylandCraft.
+### 4.3. Что должно быть в репозитории и релизе
 
-## 7. GitHub Actions (позже)
+- `LICENSE` — полный текст GPLv3 (уже есть в корне);
+- раздел о лицензии в `README.md` (есть) и уведомление об авторстве базового мода: «WaylandCraft © EVV1E», ссылка на <https://github.com/EVV1E/waylandcraft>;
+- пометка, что проект — производная работа и изменён относительно базового мода (например, в описании релиза: «Add-on for WaylandCraft 2.1.0, patched native library»);
+- **доступность исходников**: сам репозиторий (даже приватный — вы даёте доступ получателям) и/или архив исходников, приложенный к релизу (раздел 5). Для GitHub Release достаточно приложить `git archive`-архив и держать репозиторий доступным.
+- сохранённые copyright-уведомления в файлах, где они были.
 
-Важно: дополнение компилируется не против стокового WaylandCraft 2.1.0, а против **форка** из `../waylandcraft-kill` (расширенные классы API: состояние следования, раскладки по камерам и т. п.). В репозитории нет ни форка, ни сгенерированных `build/wc-api`, поэтому обычный CI «на каждый push» этот проект не соберёт: стоковый исходник с GitHub не содержит нужных полей и методов.
+GPLv3 не требует кнопки «donate» или ссылки в интерфейсе, но требует уважать авторство. Поэтому в README и `fabric.mod.json` указаны оба автора: vilka (дополнение) и EVV1E (базовый мод).
 
-Есть два пути:
+## 5. Релиз: jar + исходники
 
-- **Рекомендуемый (release-based):** собирать jar локально и прикладывать к GitHub Release (раздел 6). CI не требуется.
-- **Ручной workflow** `.github/workflows/build.yml`: запускается через **Actions → Build → Run workflow** и берёт готовый архив API-заглушек из вспомогательного релиза.
+Релиз — страница, откуда пользователи скачивают jar. Собирайте локально (CI этого проекта требует API-заглушек, см. раздел 7).
 
-### 7.1. Подготовить API-заглушки (один раз)
+### 5.1. Собрать артефакты
 
-Локально, при наличии скомпилированного форка:
+Текущая версия лежит в `gradle.properties` (`version=0.3.0`). В примерах ниже она обозначена как `<version>`; конкретно сейчас это `0.3.0`.
 
 ```sh
-# 1. Классы форка
-cd ../waylandcraft-kill
-./gradlew compileJava
-
-# 2. Расширенные (public) классы API и архив
-cd ../waylandcraft-extras
-./gradlew widenWaylandCraftApi
-jar --create --file waylandcraft-api-stubs-2.1.0.jar -C build/wc-api .
-
-# 3. Проверить архив
-jar --list --file waylandcraft-api-stubs-2.1.0.jar | head
+./gradlew build
+ls -lh build/libs/
 ```
 
-Классы попадут в `build/wc-api`; путь к форку можно переопределить: `./gradlew widenWaylandCraftApi -Pwc_fork_dir=/путь/к/форку`. В git этот архив не коммитится (правило проекта: не хранить jar-файлы, кроме нативной `.so`) — он идёт именно в релиз как артефакт.
+Получатся:
 
-### 7.2. Опубликовать заглушки как вспомогательный релиз
+- `build/libs/waylandcraft-extras-<version>.jar` — сам мод;
+- `build/libs/waylandcraft-extras-<version>-sources.jar` — исходники для IDE.
+
+Либо одной командой (сборка + архив исходников + контрольные суммы в `dist/`):
 
 ```sh
-gh release create api-stubs-2.1.0 \
-  waylandcraft-api-stubs-2.1.0.jar \
-  --title "WaylandCraft API stubs 2.1.0" \
-  --notes "Compile-time API classes for building WaylandCraft Extras in CI. Not a mod." \
-  --prerelease
+./scripts/release.sh
 ```
 
-Флаг `--prerelease` не даёт этому релизу стать «Latest». Workflow ищет asset по шаблону `waylandcraft-api-stubs-*.jar` в релизе с тегом `api-stubs-2.1.0`.
+Скрипт читает версию из `gradle.properties`, собирает проект и складывает в `dist/`:
 
-Через веб это делается так: **Releases → Draft a new release → Choose a tag** → введите `api-stubs-2.1.0` → прикрепите `waylandcraft-api-stubs-2.1.0.jar` → отметьте **Set as a pre-release** → **Publish release**.
+- `waylandcraft-extras-<version>.jar`;
+- `waylandcraft-extras-<version>-sources.jar`;
+- `waylandcraft-extras-<version>-source.zip` (архив дерева git);
+- `SHA256SUMS.txt`.
 
-### 7.3. Запустить сборку
+Каталог `dist/` в `.gitignore` и в репозиторий не попадает.
 
-1. **Actions** → workflow **Build** → **Run workflow**.
-2. Поле `stub_release_tag`: `api-stubs-2.1.0` (значение по умолчанию).
-3. Дождитесь успешного завершения и скачайте артефакт `waylandcraft-extras` (внутри `waylandcraft-extras-*.jar` и `-sources.jar`).
-4. Приложите jar к обычному релизу (раздел 6) или используйте артефакт как есть.
+### 5.2. Архив исходников вручную
 
-Workflow использует только `GITHUB_TOKEN` (права `contents: read`); никаких секретов добавлять не нужно. Если вспомогательного релиза нет, шаг скачивания упадёт с ошибкой вида `release not found` — выполните 7.2.
+```sh
+VERSION="$(sed -n 's/^version=//p' gradle.properties | head -n1)"   # сейчас 0.3.0
+mkdir -p dist
+git archive --format=zip --prefix="waylandcraft-extras-${VERSION}/" \
+  -o "dist/waylandcraft-extras-${VERSION}-source.zip" HEAD
+```
 
-### 7.4. Если позже опубликуете форк
+Архив делается из коммита `HEAD`, поэтому перед релизом закоммитьте все изменения (`git status` должен быть чистым). GitHub также автоматически прикладывает «Source code (zip)» к каждому тегу, но отдельный архив удобнее и явно требуется условиями задачи.
 
-Можно перейти на путь (a): заменить в workflow шаг скачивания заглушек на `git clone` форка в `../waylandcraft-kill`, выполнить там `./gradlew compileJava` и собрать дополнение. Пока форк не опубликован, путь с релизом-заглушкой — самый простой и воспроизводимый.
+### 5.3. Тег
+
+```sh
+VERSION="$(sed -n 's/^version=//p' gradle.properties | head -n1)"
+git tag -a "v${VERSION}" -m "WaylandCraft Extras ${VERSION}"
+git push origin "v${VERSION}"
+```
+
+### 5.4. Создать релиз: веб-интерфейс (gh не установлен)
+
+1. Откройте репозиторий → **Releases** → **Draft a new release**.
+2. **Choose a tag** → выберите `v0.3.0` (текущая версия; для другой версии — соответствующий тег) или создайте тег здесь же.
+3. Title: `WaylandCraft Extras 0.3.0`.
+4. Описание — требования и изменения, например:
+
+   > Add-on for WaylandCraft 2.1.0 (Minecraft 26.1.2, Fabric Loader 0.20.1, Java 25, Linux x86_64/Wayland). Requires `waylandcraft-2.1.0.jar` and Fabric API in `mods/`. Adds sectioned settings with a Russian/English switch and optional Mod Menu support, per-camera window layouts, follow mode, carry mode (X), the third-person editor (M), and fixes the Alt+Q capture-overlay crash.
+
+5. **Attach binaries**: приложите файлы из `dist/`:
+   - `waylandcraft-extras-0.3.0.jar`;
+   - `waylandcraft-extras-0.3.0-sources.jar`;
+   - `waylandcraft-extras-0.3.0-source.zip`.
+6. **Publish release**.
+
+### 5.5. Тот же релиз через `gh` (если поставите CLI)
+
+```sh
+# Arch/CachyOS:
+sudo pacman -S github-cli
+gh auth login
+```
+
+Точная команда (версия берётся из `gradle.properties`):
+
+```sh
+VERSION="$(sed -n 's/^version=//p' gradle.properties | head -n1)"
+gh release create "v${VERSION}" \
+  "dist/waylandcraft-extras-${VERSION}.jar" \
+  "dist/waylandcraft-extras-${VERSION}-sources.jar" \
+  "dist/waylandcraft-extras-${VERSION}-source.zip" \
+  --title "WaylandCraft Extras ${VERSION}" \
+  --notes "Add-on for WaylandCraft 2.1.0 (Minecraft 26.1.2, Fabric Loader 0.20.1, Java 25, Linux x86_64/Wayland). Requires waylandcraft-2.1.0.jar and Fabric API in mods/. Adds sectioned settings with a Russian/English switch and optional Mod Menu support, per-camera layouts, follow mode, carry mode, the third-person editor; fixes the Alt+Q capture-overlay crash."
+```
+
+**Не прикладывайте** jar базового мода `waylandcraft-2.1.0.jar` к своему релизу — пользователи берут его с официальной страницы WaylandCraft, а лишняя копия сбивает с толку и усложняет обновления.
+
+Релиз — это и есть основа для загрузки на Modrinth: там понадобятся тот же jar и ссылка на исходники.
+
+## 6. Что не должно попасть в репозиторий (аудит)
+
+Проверено на текущем состоянии:
+
+- в репозитории только исходники, документация, лицензия, Gradle wrapper, `tools/`, `scripts/` и нативная `.so`;
+- в истории только исходники и документы проекта, удалённых личных файлов нет;
+- в текстовых отслеживаемых файлах нет токенов, ключей, паролей и личных путей: эта инструкция специально использует относительный `путь/к/waylandcraft-extras`, а не `/home/<user>/...`;
+- `build/`, `dist/`, `.gradle/`, `*.jar` (кроме wrapper), `*.log`, IDE-файлы и `run/` игнорируются; `.so` намеренно не игнорируется.
+
+**Отдельная находка — нативная библиотека.** В `libwaylandcraft-extras-linux-x86_64.so` остались строки с путями сборки Rust-зависимостей: около 438 вхождений `/home/<user>/.cargo/...` (имена пользователя и домашнего каталога, не секреты). Это не утечка токенов, но лишняя персональная информация; она же попадёт в jar и в архив релиза. Для приватного репозитория это терпимо, но **перед публикацией** (открытием репозитория) пересоберите библиотеку с перезаписью путей:
+
+```sh
+# пересборка в форке, пути cargo заменяются на нейтральные
+RUSTFLAGS="--remap-path-prefix=/home/<user>=/build" cargo build --release
+# и положите новый .so в src/main/resources/
+```
+
+Проверить текущее состояние:
+
+```sh
+strings -a src/main/resources/libwaylandcraft-extras-linux-x86_64.so | grep -c '/home/'
+```
+
+Проверяйте перед каждым push:
+
+```sh
+git status --short
+git ls-files -ci --exclude-standard
+git grep -I -nE '/home/|/Users/|ghp_|github_pat_|BEGIN .*PRIVATE KEY' -- ':!LICENSE' || true
+```
+
+Случайно закоммиченный секрет удаляется из истории только перезаписью (`git filter-repo`/BFG) и сменой токена; проще не коммитить.
+
+## 7. CI (необязательно, позже)
+
+Дополнение компилируется не против стокового WaylandCraft 2.1.0, а против форка с расширенными классами API (`../waylandcraft-kill`). В репозитории форка нет, поэтому обычный CI «на каждый push» проект не соберёт. Есть два пути:
+
+- **Рекомендуемый:** собирать локально и прикладывать артефакты к GitHub Release (раздел 5). CI не обязателен.
+- **Ручной workflow** `.github/workflows/build.yml`: запускается через **Actions → Build → Run workflow**, скачивает готовый архив API-заглушек из вспомогательного релиза и собирает jar. Для этого нужно один раз опубликовать заглушки:
+
+  ```sh
+  # в ../waylandcraft-kill: ./gradlew compileJava
+  ./gradlew widenWaylandCraftApi
+  jar --create --file waylandcraft-api-stubs-2.1.0.jar -C build/wc-api .
+  gh release create api-stubs-2.1.0 waylandcraft-api-stubs-2.1.0.jar \
+    --title "WaylandCraft API stubs 2.1.0" \
+    --notes "Compile-time API classes for CI. Not a mod." --prerelease
+  ```
+
+  Тег по умолчанию — `api-stubs-2.1.0` (поле `stub_release_tag` в workflow). Workflow использует только `GITHUB_TOKEN` с правом `contents: read`; секретов добавлять не нужно. Через веб-интерфейс это тот же релиз с галочкой **Set as a pre-release**.
 
 ## 8. Частые проблемы
 
-- **`! [rejected] main -> main (fetch first)`** — репозиторий не пустой (создан с README). Удалите его и создайте заново либо выполните `git pull --rebase origin main` и повторите push.
 - **`Permission denied (publickey)`** — ключ не добавлен в GitHub или не загружен в агент: `ssh-add ~/.ssh/id_ed25519`, затем `ssh -T git@github.com`.
-- **`Support for password authentication was removed`** — обычный пароль не подойдёт; используйте токен или SSH.
-- **GitHub предупреждает о размере файла** — `.so` весит ~19 МБ, это меньше лимита 100 МБ; Git LFS не нужен. Не коммитьте `build/` и `run/`.
-- **CI падает на `widenWaylandCraftApi`** — нет `../waylandcraft-kill/build/classes/java/main`. Workflow должен скачать заглушки (7.2) либо путь к форку указан неверно.
-- **`./gradlew: Permission denied`** — выполните `chmod +x gradlew`.
+- **`Support for password authentication was removed`** — обычный пароль не подойдёт, нужен токен (раздел 2) или SSH (раздел 1).
+- **`! [rejected] main -> main (fetch first)`** — удалённый репозиторий не пустой: `git pull --rebase origin main`, затем push; либо пересоздайте пустой репозиторий.
+- **GitHub предупреждает о размере файла** — `.so` весит ~19 МБ, это меньше лимита 100 МБ; Git LFS не нужен. Не коммитьте `build/` и `dist/`.
+- **`gh: command not found`** — CLI не установлен; используйте веб-интерфейс (5.4) или установите пакет `github-cli` (5.5). На этой машине `gh` действительно нет.
+- **`./gradlew: Permission denied`** — `chmod +x gradlew`.
+- **CI падает на `widenWaylandCraftApi`** — нет `../waylandcraft-kill/build/classes/java/main`; см. раздел 7.
+- **`credential.helper store` и утечка** — токен лежит открытым текстом в `~/.git-credentials`; удалите файл, смените helper на `libsecret`/`cache` и отзовите токен.
 
-## 9. Лицензия при публикации
+## 9. Чек-лист релиза
 
-Код открыт под **GPLv3**. Публикуя репозиторий и релизы:
-
-- сохраняйте `LICENSE` и уведомления об авторстве (WaylandCraft © EVV1E);
-- публикуйте полный исходный код — этого требует GPL;
-- отмечайте изменения относительно базового мода;
-- не удаляйте ссылки на авторов базового мода.
+- [ ] `git status` чистый, все изменения закоммичены;
+- [ ] `git ls-files -ci --exclude-standard` пусто;
+- [ ] `./gradlew build` проходит (JDK 25, форк WaylandCraft рядом);
+- [ ] `./scripts/release.sh` собрал `dist/` (jar + sources + source.zip + SHA256SUMS);
+- [ ] создан и отправлен тег `v<version>` (`v0.3.0`);
+- [ ] релиз на GitHub содержит оба jar и архив исходников;
+- [ ] в описании релиза указаны требования (WaylandCraft 2.1.0, Java 25, Linux x86_64);
+- [ ] `LICENSE` и упоминания EVV1E на месте;
+- [ ] если репозиторий станет публичным — `.so` пересобрана с `--remap-path-prefix` (раздел 6).

@@ -1,139 +1,166 @@
 # WaylandCraft Extras
 
-Дополнение (add-on) к моду **[WaylandCraft](https://github.com/EVV1E/waylandcraft)** — Wayland-композитору, который работает прямо внутри Minecraft. Дополнение расширяет работу с окнами: раскладки под разные виды камеры, режим следования, перетаскивание окон от третьего лица, улучшенный менеджер окон, лаунчер приложений с избранным и недавними, мост системного буфера обмена и изоляция профиля приложений.
+A client-side add-on for **[WaylandCraft](https://github.com/EVV1E/waylandcraft)** — a Wayland compositor that runs inside Minecraft. Extras improves day-to-day window handling: per-camera window layouts, a follow mode, a third-person window editor, a cleaner window manager, an app launcher with favourites, a host clipboard bridge, app profile isolation, sectioned settings with a Russian/English switch and optional Mod Menu integration.
 
 | | |
 | --- | --- |
 | **Mod ID** | `waylandcraft_extras` |
-| **Версия** | 0.2.0 |
+| **Version** | 0.3.0 |
 | **Minecraft** | 26.1.2 (Fabric) |
-| **Базовый мод** | WaylandCraft 2.1.0 |
-| **Авторы** | vilka, EVV1E |
-| **Лицензия** | GNU GPL v3 — см. [LICENSE](LICENSE) |
+| **Base mod** | WaylandCraft 2.1.0 |
+| **Authors** | vilka; WaylandCraft by EVV1E |
+| **License** | GNU GPL v3 — see [LICENSE](LICENSE) |
 
-> Это клиентское дополнение, а не замена базовому моду. Для работы нужны **оба** jar-файла: `waylandcraft-2.1.0.jar` и `waylandcraft-extras-0.2.0.jar` (плюс Fabric API).
+> This is an add-on, not a replacement for the base mod. Both jars are required: `waylandcraft-2.1.0.jar` **and** `waylandcraft-extras-0.3.0.jar`, plus Fabric API.
 
-## Что добавляет
+## Features
 
-### Раскладка окон под каждый вид камеры
+### Per-camera window layouts
 
-Положение и размер каждого окна сохраняются отдельно для трёх профилей:
+Window position and size are stored separately for three camera profiles:
 
-1. от первого лица;
-2. вид спереди — third-person front (иногда его называют «2-м лицом»);
-3. от третьего лица (вид сзади).
+1. first person;
+2. third-person front (the "second person" view);
+3. third-person back.
 
-При переключении вида камеры окна возвращаются на сохранённые места. Старая общая раскладка автоматически переносится в новые профили при первом сохранении окна.
+Switching the camera restores the windows to their saved places. The old single layout is migrated into the new profiles the first time a window is saved.
 
-### Режим следования (follow)
+### Follow mode
 
-Наведитесь на окно и нажмите **R** — окно начнёт плавно следовать за игроком. Повторное **R** по окну выключает следование, **R** без наведения снимает все окна. В настройках мода задаются сторона следования (`right` / `left` / `behind`), дистанция, масштаб для третьего лица и вида спереди, увод окна к краю экрана и параметры сетки следования. Перетаскивание временно замораживает следование; после отпускания окно закрепляется на новом месте.
+Hover a window and press **R** to make it smoothly follow the player. Press **R** on the window again to stop following it; press **R** with no window hovered to release all follow windows. Settings control the follow side (`right` / `left` / `behind`), distance, third-person and front-view scale, screen-edge snapping and follow-grid parameters. Dragging temporarily freezes following; releasing the window pins it in the new place.
 
-### Перетаскивание окон от третьего лица
+### X carry mode (pick up, drag, resize)
 
-Клавиша **M** открывает режим перемещения: мир остаётся видимым, окна можно таскать мышью и менять их размер. Позиция каждого окна запоминается для текущего профиля камеры. В первом лице режим не открывается. Колесо мыши меняет размер окна, **Ctrl + колесо** — дистанцию (в режиме следования — ручное смещение).
+Hold **X** to pick up the window under the cursor and carry it around; the left mouse button rotates the window while carried. The mouse wheel changes the window size and **Ctrl + wheel** changes the distance from the camera (manual follow offset); **Alt + wheel** resizes the aimed window. This works together with the follow mode and with the third-person editor.
 
-### Улучшения менеджера окон (**B**)
+### M third-person window editor
 
-Кнопка **Kill** завершает приложение выбранного окна, **Face** заставляет окно поворачиваться к игроку, **Help** показывает справку. Поддерживается захват клавиатуры (**ALT+Q**) без закрытия экрана, скрытие и закрепление окон, выдача окна предметом.
+Press **M** to open a dedicated move mode: the world stays visible, windows can be dragged with the mouse and resized. Each window remembers its position for the current camera profile. The editor does not open in first person. Mouse wheel changes size, **Ctrl + wheel** changes distance.
 
-### Лаунчер приложений (**V**)
+### Window manager (**B**)
 
-Режимы **Все / Недавние / Избранные**, звёздочка для добавления приложения в избранное, список недавно запущенных, поиск и категории.
+The reworked window manager adds:
 
-### Мост буфера обмена
+- **Kill** — terminate the application of the selected window;
+- **Face** — make a window always face the player;
+- **Help** — in-game help screen;
+- **Alt+Q** capture mode — keyboard capture without closing the screen, so ESC reaches the focused window; fullscreen windows also take the whole screen;
+- hide, pin and "give window as item" actions.
 
-Системный буфер обмена хоста (текст, изображения, файлы) транслируется во внутренний композитор. Скопированное на рабочем столе — например, скриншот — можно вставить внутри окна приложения через **Ctrl+V**.
+**Alt+Q crash fix:** the keyboard-capture overlay no longer crashes the client when capture mode is toggled with **Alt+Q**.
 
-### Изоляция профиля приложений
+### App launcher (**V**)
 
-Приложения запускаются в отдельном профиле/окружении. Поэтому Discord, Firefox и другие программы открываются внутри игры, даже если их десктопные экземпляры уже запущены.
+**All / Recent / Favourites** modes, a star to add an app to favourites, a recently launched list, search and categories.
 
-## Требования
+### Settings screen and Mod Menu
 
-- Linux **x86_64** (AMD64) и активная Wayland-сессия.
-- Minecraft **26.1.2** с Fabric Loader **>= 0.19.2** (в сборке используется 0.20.1).
-- **Fabric API** (в сборке — `0.155.3+26.1.2`).
-- Базовый мод **WaylandCraft 2.1.0**.
+Settings are grouped into **General**, **First person** and **Third person** sections. The add-on's own texts can be switched between English and Russian (General → **Russian language**); the base mod still follows the normal Minecraft language setting. When the optional Mod Menu jar is available at build time, Mod Menu shows a **Settings** button that opens the WaylandCraft settings screen; without Mod Menu the add-on builds and works the same.
+
+### Clipboard bridge
+
+The host system clipboard (text, images, files) is bridged into the internal compositor. Content copied on the desktop — a screenshot, for example — can be pasted inside an app window with **Ctrl+V**.
+
+### App profile isolation
+
+Apps are launched in a separate profile/environment, so Discord, Firefox and similar programs open inside the game even when their desktop instances are already running.
+
+### Custom native library
+
+The jar ships `libwaylandcraft-extras-linux-x86_64.so`, a patched build of the base mod's native library. It is a superset of the base library: all base entry points plus the additions this add-on needs (toplevel client pid, safer event dispatch, app profile isolation). It is loaded instead of the base mod's library so both mods share one compositor state.
+
+## Requirements
+
+- Linux **x86_64** (AMD64) with an active Wayland session.
+- Minecraft **26.1.2** with Fabric Loader **0.20.1** (the mod declares a minimum of 0.19.2).
+- **Fabric API** (built against `0.155.3+26.1.2`).
+- The base mod **WaylandCraft 2.1.0**.
 - **Java 25**.
-- Системные зависимости базового мода: `xkbcommon` (>= 1.11.0), `xkbcommon-tools` (`xkbcli`), для X11-приложений — `xwayland-satellite`. Подробности — в README базового мода.
+- Base-mod system dependencies: `xkbcommon` (>= 1.11.0), `xkbcommon-tools` (`xkbcli`) and, for X11 apps, `xwayland-satellite`. See the base mod's README for details.
 
-> Нативная библиотека дополнения собрана только под Linux x86_64. На других архитектурах дополнение загрузится, но откатится к нативной библиотеке базового мода; часть функций, требующих нативных изменений, будет недоступна.
+> The native library is built for Linux x86_64 only. On other architectures the add-on still loads but falls back to the base mod's native library; features that need native changes will be unavailable.
 
-## Установка
+## Installation
 
-1. Установите Fabric Loader для Minecraft 26.1.2 и Fabric API.
-2. Скачайте базовый мод WaylandCraft **2.1.0** (с официальной страницы проекта).
-3. Положите в папку `mods/`:
-   - `waylandcraft-2.1.0.jar` — базовый мод;
-   - `waylandcraft-extras-0.2.0.jar` — это дополнение;
+1. Install Fabric Loader for Minecraft 26.1.2 and Fabric API.
+2. Download the base mod WaylandCraft **2.1.0** from the [upstream project](https://github.com/EVV1E/waylandcraft).
+3. Put these files into the `mods/` folder:
+   - `waylandcraft-2.1.0.jar` — the base mod;
+   - `waylandcraft-extras-0.3.0.jar` — this add-on;
    - `fabric-api-...jar`.
-4. Запустите игру с Java 25.
+4. Launch the game with Java 25.
 
-Отдельно нативную библиотеку устанавливать не нужно: она уже лежит внутри jar (`libwaylandcraft-extras-linux-x86_64.so`) и подменяет библиотеку базового мода при загрузке.
+No separate native library installation is needed: it is already inside the jar and replaces the base mod's library at load time.
 
-## Клавиши по умолчанию
+## Default keybinds
 
-| Клавиша | Действие |
+| Key | Action |
 | --- | --- |
-| **B** | менеджер окон |
-| **V** | лаунчер приложений |
-| **G** | захват клавиатуры |
-| **ALT+Q** | «жёсткий» захват (ESC уходит в окно) |
-| **X** (удерживать) | взять / перетащить окно |
-| **R** | включить / выключить следование |
-| **M** | перемещение окон от третьего лица |
+| **B** | window manager |
+| **V** | app launcher |
+| **G** | keyboard capture |
+| **ALT+Q** | hard capture (ESC goes to the window) |
+| **X** (hold) | carry / drag a window |
+| **R** | toggle follow mode |
+| **M** | third-person window move editor |
 
-Все клавиши переназначаются в «Настройки → Управление → Waylandcraft».
+All keys can be rebound in *Options → Controls → Waylandcraft*.
 
-## Сборка из исходников
+## Building from source
 
-Нужны **JDK 25** и исходники форка базового мода рядом с проектом. Gradle wrapper лежит в репозитории (`gradle/wrapper/gradle-wrapper.jar`), поэтому достаточно `./gradlew`.
+You need **JDK 25** and the sources of the WaylandCraft fork next to this project. The Gradle wrapper is committed (`gradle/wrapper/gradle-wrapper.jar`), so `./gradlew` is enough — no system Gradle is required.
 
 ```sh
-# 1. Скомпилировать форк базового мода (нужны только его class-файлы)
+# 1. Compile the base-mod fork (only its class files are needed)
 cd ../waylandcraft-kill
 ./gradlew compileJava
 
-# 2. Собрать дополнение
+# 2. Build the add-on
 cd ../waylandcraft-extras
 ./gradlew build
 ```
 
-Результат: `build/libs/waylandcraft-extras-0.2.0.jar` и `build/libs/waylandcraft-extras-0.2.0-sources.jar`.
+Output: `build/libs/waylandcraft-extras-0.3.0.jar` and `build/libs/waylandcraft-extras-0.3.0-sources.jar` (the version comes from `gradle.properties`).
 
-Почему нужен именно форк: дополнение обращается к внутренним полям и методам WaylandCraft. Задача `widenWaylandCraftApi` вызывает `tools/widen_classes.py`, который делает классы базового мода публичными и складывает их в `build/wc-api`. Эти классы подключаются только на этапе компиляции (`compileOnly`) и не попадают в итоговый jar. Путь к форку по умолчанию — `../waylandcraft-kill`; его можно переопределить через `-Pwc_fork_dir=/путь/к/форку`.
+Mod Menu support is optional: if the Mod Menu jar is found (a local default location or `-Pmodmenu_jar=/path/to/modmenu.jar`), the integration class is compiled; otherwise it is excluded and the build still succeeds.
 
-Нативная библиотека собирается из Rust-исходников форка (`native/`, `cargo build`) и кладётся в `src/main/resources/libwaylandcraft-extras-linux-x86_64.so`. **Этот файл намеренно хранится в git**: это готовый артефакт, он упаковывается в jar и позволяет собирать дополнение без Rust. Пересобирайте его только при изменении нативного кода в форке.
+The add-on uses internal fields and methods of WaylandCraft, which stock 2.1.0 does not expose. The `widenWaylandCraftApi` task runs `tools/widen_classes.py`, makes the base mod's classes public and places them in `build/wc-api`; those classes are `compileOnly` and never end up in the jar. The fork path defaults to `../waylandcraft-kill` and can be overridden with `-Pwc_fork_dir=/path/to/fork`.
 
-## Публикация на GitHub
+The native library is built from the fork's Rust sources (`native/`, `cargo build`) and committed as `src/main/resources/libwaylandcraft-extras-linux-x86_64.so`. **The file is intentionally tracked in git**: it is a shipped artifact that is packaged into the jar, which lets people build the add-on without Rust. Rebuild it only when the fork's native code changes.
 
-Кратко: создайте **пустой** репозиторий (без README и лицензии), выполните первый push, затем приложите собранный jar к GitHub Release. Полная пошаговая инструкция с командами для SSH/HTTPS, релизов и GitHub Actions — в **[docs/PUBLISH.md](docs/PUBLISH.md)**.
+To assemble release assets (jar + sources jar + source zip) in `dist/`, run:
 
 ```sh
-git init -b main
-git add .
-git commit -m "WaylandCraft Extras 0.2.0"
-git remote add origin git@github.com:<USER>/<REPO>.git
-git push -u origin main
+./scripts/release.sh
 ```
 
-## Лицензия
+## License and credits
 
-Проект распространяется по **GNU GPL v3** (полный текст — [LICENSE](LICENSE)), как и базовый WaylandCraft (© EVV1E). Дополнение является производной работой: при распространении сохраняйте лицензию, уведомления об авторстве и предоставляйте исходный код. Авторы дополнения — vilka, EVV1E.
+The project is distributed under the **GNU GPL v3** (full text in [LICENSE](LICENSE)), like the base WaylandCraft (© EVV1E). The add-on is a derivative work of [WaylandCraft](https://github.com/EVV1E/waylandcraft): keep the license, the copyright notices and make the source available when distributing. Add-on author: vilka. Base mod author and original project: EVV1E.
+
+## Community
+
+Discord: <будет добавлено>
+
+Publishing instructions (private GitHub repository, releases, GPLv3 notes) are in **[docs/PUBLISH.md](docs/PUBLISH.md)**.
 
 ---
 
-## English summary
+## Русский (кратко)
 
-**WaylandCraft Extras** is an add-on for [WaylandCraft](https://github.com/EVV1E/waylandcraft), a Wayland compositor running inside Minecraft. It adds:
+**WaylandCraft Extras** — клиентское дополнение к [WaylandCraft](https://github.com/EVV1E/waylandcraft). Что добавляет:
 
-- per-camera window layouts (first person, third-person front, third-person back);
-- a follow mode with configurable side, distance and scale;
-- a third-person window drag editor;
-- window-manager improvements (kill / face / help buttons, capture mode);
-- an app launcher with all / recent / favorites modes;
-- a host clipboard bridge for text, images and files;
-- app launcher profile isolation, so Discord, Firefox and similar apps open inside the game.
+- раскладки окон отдельно для первого лица, вида спереди («второе лицо») и третьего лица;
+- режим следования (**R**), перенос окна с изменением размера и дистанции (**X**), редактор перемещения от третьего лица (**M**);
+- улучшенный менеджер окон (**B**) с кнопкой **Kill**, поворотом **Face**, справкой и захватом клавиатуры **Alt+Q** без краша;
+- лаунчер приложений (**V**) с избранным и недавними, мост системного буфера обмена, изоляцию профиля;
+- настройки с разделами General / First person / Third person и переключателем русский/английский для текстов дополнения, опциональную интеграцию с Mod Menu;
+- собственную нативную библиотеку (Linux x86_64), которая подменяет библиотеку базового мода.
 
-Requirements: Linux x86_64 with a Wayland session, Minecraft 26.1.2, Fabric Loader ≥ 0.19.2, Fabric API, the WaylandCraft 2.1.0 base mod, and Java 25. Install by putting the base mod jar and `waylandcraft-extras-x.y.z.jar` into `mods/`. Build with `./gradlew build` (JDK 25) with the WaylandCraft fork sources at `../waylandcraft-kill`; the native library is built from that fork and committed as a shipped artifact. Licensed under GPLv3. See [docs/PUBLISH.md](docs/PUBLISH.md) for publishing to GitHub.
+**Требования:** Linux x86_64 с Wayland, Minecraft 26.1.2, Fabric Loader 0.20.1, Fabric API, WaylandCraft 2.1.0, Java 25. Установка: положите `waylandcraft-2.1.0.jar` и `waylandcraft-extras-0.3.0.jar` в `mods/`.
+
+**Сборка:** нужны JDK 25 и скомпилированный форк WaylandCraft в `../waylandcraft-kill` (или `-Pwc_fork_dir=/путь/к/форку`), затем `./gradlew build`.
+
+**Лицензия:** GNU GPL v3. Автор дополнения — vilka; WaylandCraft © EVV1E. Инструкция по публикации — [docs/PUBLISH.md](docs/PUBLISH.md).
+
+Discord: <будет добавлено>
