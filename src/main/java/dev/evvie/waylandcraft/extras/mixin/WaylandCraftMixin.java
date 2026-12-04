@@ -57,14 +57,18 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Overlay;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -85,10 +89,11 @@ import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.WaylandCraftCommon;
 import dev.evvie.waylandcraft.ClipboardBridge;
 
+import dev.evvie.waylandcraft.extras.ExtrasLayoutApi;
 import dev.evvie.waylandcraft.settings.ExtrasSettings;
 
 @Mixin(WaylandCraft.class)
-public abstract class WaylandCraftMixin {
+public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	@Shadow
 	native private void registerSettingsResponders();
 
@@ -280,6 +285,7 @@ public abstract class WaylandCraftMixin {
 		WaylandCraftCommon.instance.windowItemInteractionProvider = itemManager;
 		
 		hudRenderer.register();
+		HudElementRegistry.attachElementAfter(VanillaHudElements.BOSS_BAR, Identifier.fromNamespaceAndPath("waylandcraft_extras", "carry-overlay"), (context, delta) -> extrasRenderCarryHud(context, delta));
 	}
 
 	@Overwrite
@@ -716,10 +722,145 @@ public abstract class WaylandCraftMixin {
 			display.pivot = playerPos.add(saved[0], saved[1], saved[2]);
 			display.zoom = (float) saved[3];
 			if(saved.length >= 5) display.thirdScale = (float) saved[4];
+			display.updateGeometry();
 			
 			Vec3 delta = display.pivot.subtract(playerPos);
 			display.followManualOffset = new Vec3(delta.dot(rightBody), delta.y, delta.dot(forwardBody));
 		}
+	}
+
+	@Unique
+	/* Forgets the remembered window size in every camera profile and falls back to
+	 * the size that was stored for the first person view.
+	 */
+	@Override
+	public void extrasResetSizeToFirstPerson(WindowDisplay display) {
+		String appId = extrasAppId(display);
+		if(appId == null || Minecraft.getInstance().player == null) return;
+		com.google.gson.JsonObject object = windowLayoutObject().deepCopy();
+		if(!object.has(appId)) return;
+		com.google.gson.JsonElement entryElement = object.get(appId);
+		if(!entryElement.isJsonObject()) return;
+
+		com.google.gson.JsonObject profiles = entryElement.getAsJsonObject();
+		double[] first = null;
+		if(profiles.has("1") && profiles.get("1").isJsonArray()) first = extrasReadPlacement(profiles.getAsJsonArray("1"));
+		if(first == null) first = getWindowPlacementAny(appId);
+		if(first == null) return;
+
+		double firstZoom = first[3];
+		double firstScale = first.length >= 5 ? first[4] : 1.0;
+		for(String key : EXTRA_LAYOUT_PROFILES) {
+			if(!profiles.has(key) || !profiles.get(key).isJsonArray()) continue;
+			com.google.gson.JsonArray array = profiles.getAsJsonArray(key).deepCopy();
+			while(array.size() < 5) array.add(1.0);
+			array.set(3, new com.google.gson.JsonPrimitive(Math.round(firstZoom * 100.0) / 100.0));
+			array.set(4, new com.google.gson.JsonPrimitive(Math.round(firstScale * 100.0) / 100.0));
+			profiles.add(key, array);
+		}
+
+		object.add(appId, profiles);
+		extrasStoreLayout(object);
+		extrasFlushLayout(true);
+
+		display.zoom = (float) firstZoom;
+		display.thirdScale = (float) firstScale;
+	}
+
+	@Unique
+	private long extrasSizeFeedbackUntil = 0L;
+
+	@Unique
+	private int extrasSizeFeedbackDir = 0;
+
+	@Unique
+	private long extrasDistanceFeedbackUntil = 0L;
+
+	@Unique
+	private int extrasDistanceFeedbackDir = 0;
+
+	@Unique
+	/* Moves a window away from or towards the player. Returns +1 when it moved away, -1 when it came closer. */
+	private int extrasMoveDisplayDistance(WindowDisplay display, double scrollY) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if(display == null || minecraft.player == null) return 0;
+		Vec3 playerPos = minecraft.player.position().add(0, 1.2, 0);
+		double before = display.pivot.distanceTo(playerPos);
+		Vec3 dir = display.pivot.subtract(playerPos);
+		if(dir.lengthSqr() < 1.0E-4) dir = new Vec3(0, 0, 1);
+		display.pivot = display.pivot.add(dir.normalize().scale(scrollY * 0.35));
+		display.updateGeometry();
+		double after = display.pivot.distanceTo(playerPos);
+		return after >= before ? 1 : -1;
+	}
+
+	@Unique
+	private void extrasPulseSize(double scrollY) {
+		extrasSizeFeedbackUntil = System.currentTimeMillis() + 1200L;
+		extrasSizeFeedbackDir = scrollY > 0 ? -1 : 1;
+	}
+
+	@Unique
+	private void extrasPulseDistance(int direction) {
+		extrasDistanceFeedbackUntil = System.currentTimeMillis() + 1200L;
+		extrasDistanceFeedbackDir = direction;
+	}
+
+	@Unique
+	private static void extrasHudLine(GuiGraphicsExtractor context, Font font, int x, int y, String text, int color) {
+		context.text(font, text, x, y, color, true);
+	}
+
+	@Unique
+	/* Overlay for the X (carry window) mode: lists the key combinations and shows
+	 * colour coded feedback when the window changes size or distance.
+	 */
+	private void extrasRenderCarryHud(GuiGraphicsExtractor context, DeltaTracker deltaTracker) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if(minecraft.screen != null || minecraft.player == null) return;
+
+		CarryGrab grab = pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carried ? carried : null;
+		boolean carrying = grab != null && grab.window != null;
+		if(!carrying && !keyDragWindow.isDown()) return;
+
+		WindowDisplay display = carrying ? grab.window : (hoveredDisplay == null ? null : hoveredDisplay.target);
+		Font font = minecraft.font;
+		int x = 10;
+		int y = context.guiHeight() - 132;
+		int step = font.lineHeight + 2;
+
+		int gray = 0xFF9E9E9E;
+		int white = 0xFFE8E8E8;
+		int green = 0xFF55FF55;
+		int red = 0xFFFF5A5A;
+		int cyan = 0xFF55D8FF;
+		int orange = 0xFFFFAA33;
+
+		extrasHudLine(context, font, x, y, "X + ЛКМ — взять и перетащить окно", white);
+		y += step;
+		extrasHudLine(context, font, x, y, "ЛКМ — вращать окно (пока несёшь)", gray);
+		y += step;
+		extrasHudLine(context, font, x, y, "колесо — размер окна", gray);
+		y += step;
+		extrasHudLine(context, font, x, y, "Alt + колесо — размер окна под прицелом", gray);
+		y += step;
+		extrasHudLine(context, font, x, y, "Ctrl + колесо — дистанция окна", gray);
+		y += step;
+		extrasHudLine(context, font, x, y, "R — вкл/выкл следование, M — редактор (3-е лицо)", gray);
+		y += step;
+
+		long now = System.currentTimeMillis();
+		int sizeColor = now < extrasSizeFeedbackUntil ? (extrasSizeFeedbackDir > 0 ? green : red) : white;
+		String size = display == null ? "наведись на окно, чтобы менять размер" : String.format("размер x%.2f", display.zoom);
+		String sizeDir = now < extrasSizeFeedbackUntil ? (extrasSizeFeedbackDir > 0 ? "  БОЛЬШЕ" : "  МЕНЬШЕ") : "";
+		extrasHudLine(context, font, x, y, size + sizeDir, sizeColor);
+		y += step;
+
+		int distanceColor = now < extrasDistanceFeedbackUntil ? (extrasDistanceFeedbackDir > 0 ? orange : cyan) : white;
+		double distanceValue = display == null || minecraft.player == null ? 0.0 : display.pivot.distanceTo(minecraft.player.position().add(0, 1.2, 0));
+		String distance = display == null ? "" : String.format("дистанция %.2f", distanceValue);
+		String distanceDir = now < extrasDistanceFeedbackUntil ? (extrasDistanceFeedbackDir > 0 ? "  ДАЛЬШЕ" : "  БЛИЖЕ") : "";
+		extrasHudLine(context, font, x, y, distance + distanceDir, distanceColor);
 	}
 
 	@Unique
@@ -739,8 +880,18 @@ public abstract class WaylandCraftMixin {
 		
 		// Layouts are saved when the user actually moves or resizes a window, so a
 		// camera mode switch only loads the stored layout of the new mode.
+		// If the new mode has no layout for a window yet, remember the current one,
+		// otherwise the window would inherit the size of the other camera mode.
+		String newProfile = extrasLayoutProfile(type);
+		for(WindowDisplay display : displays) {
+			String appId = extrasAppId(display);
+			if(appId != null && getWindowPlacementFor(newProfile, appId) == null) {
+				saveCurrentPlacementFor(newProfile, display);
+			}
+		}
+
 		extrasLastCameraType = type;
-		extrasApplyLayout(extrasLayoutProfile(type));
+		extrasApplyLayout(newProfile);
 		extrasFlushLayout(true);
 	}
 
@@ -962,6 +1113,7 @@ public abstract class WaylandCraftMixin {
 				display.resolveIntoFreeSpace(true);
 				display.followManualOffset = null;
 			}
+			saveCurrentPlacement(display);
 		}
 	}
 
@@ -1202,18 +1354,42 @@ public abstract class WaylandCraftMixin {
 	public boolean onScroll(long windowHandle, double scrollX, double scrollY) {
 		if(bridge == null || !bridge.isActive()) return false;
 		
-		// Ctrl + scroll while carrying with X resizes the carried window
-		if(InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_LEFT_CONTROL)
-				&& pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carriedGrab
-				&& carriedGrab.window != null) {
-			carriedGrab.window.zoomBy(-scrollY);
+		boolean ctrlDown = InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_LEFT_CONTROL)
+				|| InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_RIGHT_CONTROL);
+		boolean altDown = InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_LEFT_ALT)
+				|| InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_RIGHT_ALT);
+		boolean xHeld = keyDragWindow.isDown();
+		
+		// X mode: plain wheel changes the window size, Ctrl + wheel changes the distance
+		if(pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carriedGrab && carriedGrab.window != null) {
+			if(ctrlDown) {
+				extrasPulseDistance(extrasMoveDisplayDistance(carriedGrab.window, scrollY));
+			}
+			else {
+				carriedGrab.window.zoomBy(-scrollY);
+				extrasPulseSize(scrollY);
+			}
 			saveCurrentPlacement(carriedGrab.window);
 			return true;
 		}
 		
+		// X is held over a window without carrying it yet: same controls
+		if(xHeld && hoveredDisplay != null && hoveredDisplay.dist >= 0) {
+			if(ctrlDown) {
+				extrasPulseDistance(extrasMoveDisplayDistance(hoveredDisplay.target, scrollY));
+			}
+			else {
+				hoveredDisplay.target.zoomBy(-scrollY);
+				extrasPulseSize(scrollY);
+			}
+			saveCurrentPlacement(hoveredDisplay.target);
+			return true;
+		}
+		
 		// Alt + scroll on a hovered window scales it up or down
-		if(hoveredDisplay != null && hoveredDisplay.dist >= 0 && InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_LEFT_ALT)) {
+		if(hoveredDisplay != null && hoveredDisplay.dist >= 0 && altDown) {
 			hoveredDisplay.target.zoomBy(-scrollY);
+			extrasPulseSize(scrollY);
 			saveCurrentPlacement(hoveredDisplay.target);
 			return true;
 		}
@@ -1221,6 +1397,7 @@ public abstract class WaylandCraftMixin {
 		// Scrolling while hovering a following window changes its follow distance
 		if(hoveredDisplay != null && hoveredDisplay.dist >= 0 && hoveredDisplay.target.following) {
 			hoveredDisplay.target.adjustFollowDistance(scrollY);
+			extrasPulseDistance(scrollY > 0 ? 1 : -1);
 			return true;
 		}
 		
@@ -1231,6 +1408,7 @@ public abstract class WaylandCraftMixin {
 				WindowDisplay display = getDisplay(toplevel);
 				if(display != null) {
 					display.adjustAnchorDistance(scrollY);
+					extrasPulseDistance(scrollY > 0 ? 1 : -1);
 					return true;
 				}
 			}

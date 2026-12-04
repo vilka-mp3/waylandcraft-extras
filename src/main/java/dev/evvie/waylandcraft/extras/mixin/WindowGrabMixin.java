@@ -35,6 +35,11 @@ public abstract class WindowGrabMixin extends PointerGrab {
 		this.checkValid();
 		this.window.liftOutOfBlocks();
 		WaylandCraft.instance.saveCurrentPlacement(window);
+		// Releasing a window from the window manager forgets its per-camera size and
+		// falls back to the size the user set in the first person view.
+		if(WaylandCraft.instance instanceof dev.evvie.waylandcraft.extras.ExtrasLayoutApi api) {
+			api.extrasResetSizeToFirstPerson(window);
+		}
 	}
 
 	@Overwrite

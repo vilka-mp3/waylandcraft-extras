@@ -17,7 +17,8 @@
 		"WindowDisplayMixin",
 		"WindowGrabMixin",
 		"WindowItemManagerMixin",
-		"WindowManagerScreenMixin"
+		"WindowManagerScreenMixin",
+		"PointerCaptureOverlayMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

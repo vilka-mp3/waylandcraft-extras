@@ -35,6 +35,13 @@ public class WindowDragScreen extends Screen {
 	private int resizeSignX = 0;
 	private int resizeSignY = 0;
 	private double startThirdScale = 1.0;
+
+	/* Colour coded feedback for the last size / distance change */
+	private long sizeFeedbackUntil = 0L;
+	private int sizeFeedbackDir = 0;
+	private long distanceFeedbackUntil = 0L;
+	private int distanceFeedbackDir = 0;
+	private WindowDisplay feedbackDisplay = null;
 	private boolean wasBillboard = false;
 	private double resizeStartMouseX = 0.0;
 	private double resizeStartMouseY = 0.0;
@@ -154,6 +161,31 @@ public class WindowDragScreen extends Screen {
 		
 		Component hint = Component.translatable("waylandcraft.gui.window_drag_hint");
 		context.text(font, hint, width / 2 - font.width(hint) / 2, height - 28, ARGB.color(0xDD, 0xFF, 0xFF, 0xFF));
+
+		WindowDisplay shown = dragging != null ? dragging : (hovered != null ? hovered : feedbackDisplay);
+		if(shown != null) {
+			long now = System.currentTimeMillis();
+			int green = ARGB.color(0xFF, 0x55, 0xFF, 0x55);
+			int red = ARGB.color(0xFF, 0xFF, 0x5A, 0x5A);
+			int cyan = ARGB.color(0xFF, 0x55, 0xD8, 0xFF);
+			int orange = ARGB.color(0xFF, 0xFF, 0xAA, 0x33);
+			int white = ARGB.color(0xFF, 0xE8, 0xE8, 0xE8);
+
+			boolean sizeActive = now < sizeFeedbackUntil;
+			int sizeColor = sizeActive ? (sizeFeedbackDir > 0 ? green : red) : white;
+			String sizeText = String.format("размер x%.2f", shown.zoom * shown.thirdScale)
+					+ (sizeActive ? (sizeFeedbackDir > 0 ? "  БОЛЬШЕ" : "  МЕНЬШЕ") : "");
+			Component sizeLine = Component.literal(sizeText);
+			context.text(font, sizeLine, width / 2 - font.width(sizeLine) / 2, height - 52, sizeColor);
+
+			boolean distanceActive = now < distanceFeedbackUntil;
+			int distanceColor = distanceActive ? (distanceFeedbackDir > 0 ? orange : cyan) : white;
+			double distance = Minecraft.getInstance().player == null ? 0.0 : shown.pivot.distanceTo(Minecraft.getInstance().player.position().add(0, 1.2, 0));
+			String distanceText = String.format("дистанция %.2f", distance)
+					+ (distanceActive ? (distanceFeedbackDir > 0 ? "  ДАЛЬШЕ" : "  БЛИЖЕ") : "");
+			Component distanceLine = Component.literal(distanceText);
+			context.text(font, distanceLine, width / 2 - font.width(distanceLine) / 2, height - 64, distanceColor);
+		}
 	}
 	
 	private static void outline(GuiGraphicsExtractor context, double[][] quad, int color) {
@@ -309,6 +341,10 @@ public class WindowDragScreen extends Screen {
 			
 			if(ctrl) {
 				// Ctrl + wheel moves the window further away or closer
+				double beforeDistance = Minecraft.getInstance().player == null ? 0.0
+						: display.pivot.distanceTo(Minecraft.getInstance().player.position().add(0, 1.2, 0));
+				distanceFeedbackUntil = System.currentTimeMillis() + 1200L;
+				feedbackDisplay = display;
 				double step = scrollY * 0.5;
 				if(display.following) {
 					if(display.followManualOffset == null && Minecraft.getInstance().player != null) {
@@ -326,10 +362,17 @@ public class WindowDragScreen extends Screen {
 					Vec3 forward = new Vec3(Minecraft.getInstance().gameRenderer.getMainCamera().forwardVector()).normalize();
 					display.pivot = display.pivot.add(forward.scale(step));
 				}
+				if(Minecraft.getInstance().player != null) {
+					double afterDistance = display.pivot.distanceTo(Minecraft.getInstance().player.position().add(0, 1.2, 0));
+					distanceFeedbackDir = afterDistance >= beforeDistance ? 1 : -1;
+				}
 			}
 			else {
 				// Size changes in the third-person editor stay in third person and are saved
 				display.resizeThirdPersonBy(Math.pow(1.1, scrollY));
+				sizeFeedbackUntil = System.currentTimeMillis() + 1200L;
+				sizeFeedbackDir = scrollY > 0 ? 1 : -1;
+				feedbackDisplay = display;
 			}
 			wlc.saveCurrentPlacement(display);
 		}
