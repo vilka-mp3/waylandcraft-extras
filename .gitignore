@@ -19,7 +19,10 @@ run/
 .fabric/
 logs/
 crash-reports/
+# Game screenshots folder, but documentation screenshots ARE tracked
 screenshots/
+!docs/screenshots/
+!docs/screenshots/**
 
 # Generated compile-time API stubs (build/wc-api) — covered by build/
 # Native build outputs, if the fork is ever placed inside this repo
