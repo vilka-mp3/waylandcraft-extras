@@ -1,0 +1,76 @@
+# ──────────────────────────────────────────────────────────────
+# WaylandCraft Extras — .gitignore
+#
+# Keep the repository small: build outputs, run directories, IDE
+# files and local tooling state do not belong here.
+#
+# Deliberately NOT ignored (must be committed):
+#   • gradle/wrapper/gradle-wrapper.jar — needed by ./gradlew
+#   • src/main/resources/libwaylandcraft-extras-linux-x86_64.so
+#     (shipped native library, a prebuilt artifact kept on purpose)
+# ──────────────────────────────────────────────────────────────
+
+# Gradle / Fabric Loom
+.gradle/
+build/
+out/
+classes/
+run/
+.fabric/
+logs/
+crash-reports/
+screenshots/
+
+# Generated compile-time API stubs (build/wc-api) — covered by build/
+# Native build outputs, if the fork is ever placed inside this repo
+native-libs/
+native/target/
+
+# Java crashes / profiling
+hs_err_pid*.log
+replay_*.log
+*.hprof
+*.jfr
+*.log
+
+# Build outputs: never commit built mod jars or classes (release assets go to
+# GitHub Releases instead). The Gradle wrapper jar is the only jar exception.
+*.jar
+*.class
+!gradle/wrapper/gradle-wrapper.jar
+
+# IntelliJ / Eclipse / VS Code
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+*.launch
+.factorypath
+bin/
+
+# OS junk
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+.directory
+*~
+
+# Misc local files
+*.orig
+*.rej
+*.bak
+*.swp
+*.swo
+*.tmp
+
+# The patched native library is a shipped build artifact and MUST stay
+# tracked. Do not add a general "*.so" rule here without this exception.
+!src/main/resources/libwaylandcraft-extras-linux-x86_64.so
+
+# packaged jars (build artifacts)
+dist/

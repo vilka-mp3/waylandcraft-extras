@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "waylandcraft_extras",
+	"version": "${version}",
+	"name": "WaylandCraft Extras",
+	"description": "Add-on for WaylandCraft: window layout presets, follow mode, app launcher improvements, clipboard bridge, Discord profile isolation.",
+	"authors": [
+		"vilka",
+		"EVV1E"
+	],
+	"environment": "client",
+	"accessWidener": "waylandcraft_extras.classtweaker",
+	"mixins": [
+		{
+			"config": "waylandcraft_extras.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.19.2",
+		"minecraft": "~26.1.2",
+		"java": ">=25",
+		"fabric-api": "*",
+		"waylandcraft": ">=2.1.0"
+	}
+}

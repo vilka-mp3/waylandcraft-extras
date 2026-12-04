@@ -1,0 +1,1311 @@
+package dev.evvie.waylandcraft.extras.mixin;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Overwrite;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
+import dev.evvie.waylandcraft.bridge.WLCAbstractWindow;
+import dev.evvie.waylandcraft.bridge.WLCAbstractWindow.SurfaceGeometry;
+import dev.evvie.waylandcraft.bridge.WLCPopup;
+import dev.evvie.waylandcraft.bridge.WLCSurface;
+import dev.evvie.waylandcraft.bridge.WLCToplevel;
+import dev.evvie.waylandcraft.bridge.WaylandCraftBridge;
+import dev.evvie.waylandcraft.bridge.WaylandCraftBridge.Size;
+import dev.evvie.waylandcraft.bridge.WaylandCraftNativeLibLoader;
+import dev.evvie.waylandcraft.desktop.XDGDesktopManager;
+import dev.evvie.waylandcraft.displays.AbstractWindowDisplay.AttachState;
+import dev.evvie.waylandcraft.displays.WindowDisplay;
+import dev.evvie.waylandcraft.displays.WindowDisplay.DisplayHitResult;
+import dev.evvie.waylandcraft.grabs.CarryGrab;
+import dev.evvie.waylandcraft.grabs.DNDGrab;
+import dev.evvie.waylandcraft.grabs.MoveGrab;
+import dev.evvie.waylandcraft.grabs.PointerGrabMap;
+import dev.evvie.waylandcraft.grabs.PointerGrabMap.ImplicitGrab;
+import dev.evvie.waylandcraft.grabs.ResizeGrab;
+import dev.evvie.waylandcraft.gui.AppLauncherScreen;
+import dev.evvie.waylandcraft.gui.WaylandHudRenderer;
+import dev.evvie.waylandcraft.gui.WindowDragScreen;
+import dev.evvie.waylandcraft.gui.WindowManagerScreen;
+import dev.evvie.waylandcraft.item.WindowHandle;
+import dev.evvie.waylandcraft.item.WindowItem;
+import dev.evvie.waylandcraft.item.WindowItemManager;
+import dev.evvie.waylandcraft.render.WindowInHandRenderer;
+import dev.evvie.waylandcraft.render.WindowInItemFrameRenderer;
+import dev.evvie.waylandcraft.render.model.WindowItemModel;
+import dev.evvie.waylandcraft.settings.WaylandCraftSettings;
+import dev.evvie.waylandcraft.settings.WaylandCraftSettingsManager;
+import dev.evvie.waylandcraft.utils.CursorShape;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.fabric.api.networking.v1.PacketSender;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Overlay;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item.TooltipContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import dev.evvie.waylandcraft.WaylandCraft.KeyboardCaptureMode;
+import dev.evvie.waylandcraft.WaylandCraft.PointerCapture;
+import dev.evvie.waylandcraft.WaylandCraft.LockedPointerCapture;
+import dev.evvie.waylandcraft.WaylandCraft.MotionPointerCapture;
+import dev.evvie.waylandcraft.WaylandCraft.PointerCaptureOverlay;
+import dev.evvie.waylandcraft.WaylandCraft;
+import dev.evvie.waylandcraft.WaylandCraftCommon;
+import dev.evvie.waylandcraft.ClipboardBridge;
+
+import dev.evvie.waylandcraft.settings.ExtrasSettings;
+
+@Mixin(WaylandCraft.class)
+public abstract class WaylandCraftMixin {
+	@Shadow
+	native private void registerSettingsResponders();
+
+	@Shadow
+	native public ItemStack getPlayerUseWindowItem();
+
+	@Shadow
+	native private void registerRequestHandlers();
+
+	@Shadow
+	native public void enableKeyboardCapture(boolean hardCapture);
+
+	@Shadow
+	native public void disableKeyboardCapture();
+
+	@Shadow
+	native private void onClientDisconnect(ClientPacketListener listener, Minecraft minecraft);
+
+	@Shadow
+	native public static WLCToplevel getToplevel(ItemStack item);
+
+	@Shadow
+	native private void addWindowItemTooltip(ItemStack itemStack, TooltipContext ctx, TooltipFlag flag, List<Component> list);
+
+	@Shadow
+	native private void updateOutputSize(boolean inWMScreen);
+
+	@Shadow
+	native public WindowDisplay getDisplay(WLCAbstractWindow window);
+
+	@Shadow
+	native public boolean hasDisplayFor(WLCAbstractWindow window);
+
+	@Shadow
+	native public void disablePointerCapture();
+
+	@Shadow
+	native private boolean canStartInteracting();
+
+	@Shadow
+	native private void anchorToParent(WLCPopup popup);
+
+	@Unique
+	private WaylandCraft extrasSelf() {
+		return (WaylandCraft)(Object)this;
+	}
+
+	@Final @Shadow
+	private static KeyMapping.Category KEYBIND_CATEGORY;
+
+	@Shadow
+	public static WaylandCraft instance;
+
+	@Shadow
+	public static boolean fallbackMode;
+
+	@Shadow
+	public WaylandCraftSettingsManager settingsManager;
+
+	@Shadow
+	public WaylandCraftSettings settings;
+
+	@Shadow
+	public WaylandCraftBridge bridge;
+
+	@Shadow
+	public String waylandSocket;
+
+	@Unique
+	private ClipboardBridge clipboardBridge;
+
+	@Shadow
+	public @Nullable String x11Display;
+
+	@Shadow
+	public ArrayList<WindowDisplay> displays;
+
+	@Shadow
+	public boolean overridePickBlock;
+
+	@Shadow
+	public HitResult trueGameHitResult;
+
+	@Shadow
+	public WLCToplevel pinnedToplevel;
+
+	@Shadow
+	public WLCSurface dndIcon;
+
+	@Shadow
+	public WindowItemManager itemManager;
+
+	@Shadow
+	public XDGDesktopManager xdgManager;
+
+	@Shadow
+	public KeyMapping keyOpenScreen;
+
+	@Shadow
+	public KeyMapping keyOpenAppLauncher;
+
+	@Shadow
+	public KeyMapping keyCaptureKeyboard;
+
+	@Unique
+	public KeyMapping keyDragWindow;
+
+	@Unique
+	public KeyMapping keyFollowWindow;
+
+	@Unique
+	public KeyMapping keyMoveWindow3rd;
+
+	@Unique
+	private long lastFrameNanos = 0L;
+
+	@Shadow
+	public WindowInHandRenderer windowInHandRenderer;
+
+	@Shadow
+	public WindowInItemFrameRenderer windowInItemFrameRenderer;
+
+	@Shadow
+	public WaylandHudRenderer hudRenderer;
+
+	@Shadow
+	public PointerGrabMap pointerGrabs;
+
+	@Shadow
+	// HitResult of currently hovered WindowDisplay
+	// Only non-null, when no exclusive pointer grabs are currently active
+	public DisplayHitResult hoveredDisplay;
+
+	@Unique
+	private WindowDisplay hoverFocusCandidate = null;
+
+	@Unique
+	private long hoverFocusSince = 0L;
+
+	@Unique
+	private boolean hoverFocusApplied = false;
+
+	@Shadow
+	public KeyboardCaptureMode keyboardCaptureMode;
+
+	@Shadow
+	public PointerCapture pointerCapture;
+
+	@Shadow
+	private boolean playerWasUsingWindowItem;
+
+	@Unique
+	private @Nullable WindowDisplay lastItemDisplay = null;
+
+	@Shadow
+	public @Nullable CursorShape cursorShape;
+
+	@Overwrite
+	public void onInitializeClient() {
+		WaylandCraftCommon.LOGGER.info("Initializing WaylandCraft");
+		
+		instance = extrasSelf();
+		
+		keyOpenScreen = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.windowManager", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, KEYBIND_CATEGORY));
+		keyOpenAppLauncher = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.appLauncher", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, KEYBIND_CATEGORY));
+		keyCaptureKeyboard = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.captureKeyboard", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, KEYBIND_CATEGORY));
+		keyDragWindow = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.dragWindow", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, KEYBIND_CATEGORY));
+		keyFollowWindow = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.followWindow", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, KEYBIND_CATEGORY));
+		keyMoveWindow3rd = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.moveWindow3rd", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, KEYBIND_CATEGORY));
+		
+		WindowItemModel.register();
+		
+		settingsManager = new WaylandCraftSettingsManager(extrasSelf());
+		
+		fallbackMode = WaylandCraftNativeLibLoader.fallbackMode;
+		if(fallbackMode) {
+			WaylandCraftCommon.LOGGER.error("Invalid platform detected! Most mod features will be disabled");
+			return;
+		}
+		
+		LevelRenderEvents.COLLECT_SUBMITS.register(extrasSelf()::renderWorld);
+		LevelRenderEvents.END_EXTRACTION.register(extrasSelf()::updateWorld);
+		ClientTickEvents.END_CLIENT_TICK.register(extrasSelf()::onClientTick);
+		ClientPlayConnectionEvents.JOIN.register(extrasSelf()::onClientJoin);
+		ClientPlayConnectionEvents.DISCONNECT.register(extrasSelf()::onClientDisconnect);
+		ItemTooltipCallback.EVENT.register(extrasSelf()::addWindowItemTooltip);
+		ClientTickEvents.START_CLIENT_TICK.register(itemManager);
+		
+		WaylandCraftCommon.instance.windowItemInteractionProvider = itemManager;
+		
+		hudRenderer.register();
+	}
+
+	@Overwrite
+	/* Update bridge and clients. May be called at any state of the game, even outside of a level
+	 * Called after game render in Minecraft::runTick
+	 */
+	public void update() {
+		if(fallbackMode) return;
+		
+		if(bridge == null) {
+			bridge = WaylandCraftBridge.start();
+			waylandSocket = bridge.getSocket();
+			
+			clipboardBridge = new ClipboardBridge(extrasSelf());
+			clipboardBridge.start();
+			x11Display = bridge.getX11Display();
+			xdgManager = new XDGDesktopManager(extrasSelf());
+			registerSettingsResponders();
+			registerRequestHandlers();
+			settingsManager.loadKeymap();
+			
+			WaylandCraftCommon.LOGGER.info("Wayland server started on " + waylandSocket);
+			WaylandCraftCommon.LOGGER.info("Xwayland started on " + x11Display);
+		}
+		if(bridge.isActive()) bridge.update();
+	}
+
+	@Overwrite
+	public void renderWorld(LevelRenderContext ctx) {
+		if(bridge == null) return;
+		
+		displays.forEach((d) -> d.render(ctx));
+		
+		// White outline around the active, hovered and pointer-captured window
+		WLCToplevel active = bridge.isActive() ? bridge.getMostRecentFocus() : null;
+		WindowDisplay hovered = hoveredDisplay != null ? hoveredDisplay.target : null;
+		WindowDisplay captured = pointerCapture != null ? pointerCapture.display : null;
+		
+		for(WindowDisplay display : displays) {
+			if(!(display.window instanceof WLCToplevel toplevel)) continue;
+			if(toplevel != active && display != hovered && display != captured) continue;
+			
+			display.renderOutline(ctx, 0xFFFFFFFF, 1.0f);
+		}
+	}
+
+	@Overwrite
+	// called in the pick() method of MinecraftMixin
+	public void updatePointer() {
+		if(bridge == null) return;
+		
+		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+		processPointerMotion(camera);
+		
+		ItemStack useItem;
+		if((useItem = getPlayerUseWindowItem()) != null) {
+			WLCToplevel toplevel = getToplevel(useItem);
+			
+			if(toplevel != null) {
+				WindowDisplay display = getOrCreateDisplay(toplevel);
+				if(!playerWasUsingWindowItem) {
+					display.anchorDistance = 2.0;
+				}
+				
+				display.doGrabMove(camera.position(), new Vec3(camera.forwardVector()), new Vec3(camera.upVector()), camera.yRot());
+				display.resolveIntoFreeSpace(true);
+				lastItemDisplay = display;
+				
+				WaylandCraft.instance.bridge.focusSurface(toplevel);
+			}
+		}
+		else if(playerWasUsingWindowItem && lastItemDisplay != null) {
+			lastItemDisplay.liftOutOfBlocks();
+			lastItemDisplay = null;
+		}
+		playerWasUsingWindowItem = useItem != null;
+	}
+
+	@Overwrite
+	public void updateWorld(LevelExtractionContext ctx) {
+		for(WLCPopup popup : bridge.getMappedPopups()) {
+			WLCAbstractWindow root = popup;
+			while((root = ((WLCPopup) root).getParent()) instanceof WLCPopup);
+			
+			WLCToplevel toplevel = (WLCToplevel) root;
+			boolean toplevelHasWindow = hasDisplayFor(toplevel);
+			boolean popupHasWindow = hasDisplayFor(popup);
+			if(toplevelHasWindow && !popupHasWindow) {
+				getOrCreateDisplay(popup);
+			}
+			else if(!toplevelHasWindow && popupHasWindow) {
+				displays.removeIf((w) -> w.window == popup);
+			}
+		}
+		
+		displays.removeIf((d) -> !d.isValid());
+		displays.forEach((d) -> d.updateGeometry());
+		
+		for(WLCPopup popup : bridge.getMappedPopups()) {
+			anchorToParent(popup);
+		}
+		
+		// Billboard orientation and follow physics
+		long now = System.nanoTime();
+		float dt = lastFrameNanos == 0L ? 0.0f : (float) ((now - lastFrameNanos) / 1.0e9d);
+		lastFrameNanos = now;
+		dt = Math.clamp(dt, 0.0f, 0.1f);
+		
+		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+		renumberFollowSlots();
+		for(WindowDisplay display : displays) {
+			if(!(display.window instanceof WLCToplevel)) continue;
+			if(!display.isValid()) continue;
+			
+			// While the player is pointing at the window, keep its orientation still for a moment
+			// so that corners and edges can be clicked reliably
+			boolean hovered = hoveredDisplay != null && hoveredDisplay.target == display;
+			boolean debugScreenOpen = Minecraft.getInstance().getDebugOverlay().showDebugScreen();
+			boolean freezeAllowed = !display.following && !debugScreenOpen
+					&& !Minecraft.getInstance().options.getCameraType().isFirstPerson();
+			if(hovered && freezeAllowed) display.holdOrientation(1000L);
+			
+			boolean carried = pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carry && carry.window == display;
+			
+			if(display.following && !carried) {
+				display.tickFollow(camera, Minecraft.getInstance().level, dt);
+			}
+			else {
+				// Do not resize the window just because it was grabbed
+				if(!carried && !display.manualDragging) display.followScale = 1.0f;
+				if(display.billboard && display.attachState == AttachState.FREE && display.orientationAllowed()) {
+					display.orientToCamera(camera, dt);
+				}
+			}
+		}
+	}
+
+	@Overwrite
+	public void onClientTick(Minecraft minecraft) {
+		extrasTickCameraLayout();
+		updateHoverFocus(minecraft.gameRenderer.getMainCamera());
+		if(minecraft.player == null) return;
+		if(bridge == null || !bridge.isActive()) return;
+		checkKeybinds(minecraft);
+		
+		// Dropping a carried window: the "drag" key was released
+		if(pointerGrabs.activeExclusiveGrab() instanceof CarryGrab && !keyDragWindow.isDown()) {
+			pointerGrabs.releaseAll();
+		}
+		
+		WLCToplevel[] newToplevels = bridge.getNewToplevels();
+		itemManager.giveItemsIfMissing(newToplevels);
+		autoPlaceToplevels(newToplevels);
+		
+		boolean inWMScreen = Minecraft.getInstance().screen instanceof WindowManagerScreen;
+		
+		// Make sure the toplevels are focused in their respective order and being refocused when a toplevel disappears
+		if(!inWMScreen) {
+			WLCToplevel focus = bridge.getMostToLeastRecentFocus()
+					.filter((t) -> hasDisplayFor(t))
+					.findFirst()
+					.orElse(null);
+			
+			bridge.focusSurface(focus);
+		}
+		
+		updateOutputSize(inWMScreen);
+		
+		// Leaving capture mode when there is nothing left to type into
+		if(keyboardCaptureMode != KeyboardCaptureMode.NONE) {
+			WLCToplevel captureTarget = bridge.getMostRecentFocus();
+			boolean hasWindows = bridge.getMappedToplevels().length > 0;
+			if(!hasWindows || captureTarget == null || !captureTarget.isAlive()) {
+				disableKeyboardCapture();
+			}
+		}
+	}
+
+	@Overwrite
+	private void checkKeybinds(Minecraft minecraft) {
+		if(keyMoveWindow3rd.consumeClick() && Minecraft.getInstance().screen == null) {
+			CameraType cameraType = Minecraft.getInstance().options.getCameraType();
+			if(cameraType != CameraType.FIRST_PERSON) {
+				Minecraft.getInstance().setScreen(new WindowDragScreen(extrasSelf()));
+			}
+			else if(Minecraft.getInstance().player != null) {
+				Minecraft.getInstance().gui.getChat().addClientSystemMessage(Component.translatable("waylandcraft.chat.third_person_only"));
+			}
+			return;
+		}
+		
+		if(keyOpenScreen.consumeClick()) {
+			disableKeyboardCapture();
+			pointerGrabs.releaseAll();
+			minecraft.setScreen(new WindowManagerScreen(WaylandCraft.instance));
+		}
+		else if(keyOpenAppLauncher.consumeClick()) {
+			minecraft.setScreen(new AppLauncherScreen(WaylandCraft.instance));
+		}
+		else if(keyCaptureKeyboard.consumeClick()) {
+			enableKeyboardCapture(false);
+		}
+		else if(keyFollowWindow.consumeClick()) {
+			toggleFollow();
+		}
+	}
+
+	@Unique
+	/* Toggle follow mode for the hovered window, or clear all followed windows
+	 * when nothing is hovered
+	 */
+	private void toggleFollow() {
+		if(keyboardCaptureMode != KeyboardCaptureMode.NONE) return;
+		
+		WindowDisplay display = hoveredDisplay != null ? hoveredDisplay.target : null;
+		if(display != null && displays.contains(display) && display.isValid()) {
+			display.following = !display.following;
+			display.followVelocity = Vec3.ZERO;
+			if(display.following) {
+				display.billboard = true;
+				display.startFollowing();
+			}
+			
+			return;
+		}
+		
+		for(WindowDisplay d : displays) {
+			if(d.following) {
+				d.following = false;
+				d.followVelocity = Vec3.ZERO;
+			}
+		}
+	}
+
+	@Unique
+	private com.google.gson.JsonObject windowLayoutCache = null;
+
+	@Unique
+	private String windowLayoutCacheJson = null;
+
+	@Unique
+	private long extrasLayoutFlushAt = 0L;
+
+	@Unique
+	private boolean extrasLayoutDirty = false;
+
+	@Unique
+	private CameraType extrasLastCameraType = null;
+
+	@Unique
+	private static final String[] EXTRA_LAYOUT_PROFILES = new String[] { "1", "2", "3" };
+
+	@Unique
+	/* Camera profile names: 1 = first person, 2 = third person front, 3 = third person back */
+	private static String extrasLayoutProfile(CameraType type) {
+		if(type == CameraType.THIRD_PERSON_BACK) return "3";
+		if(type == CameraType.THIRD_PERSON_FRONT) return "2";
+		return "1";
+	}
+
+	@Unique
+	private static String extrasCurrentProfile() {
+		return extrasLayoutProfile(Minecraft.getInstance().options.getCameraType());
+	}
+
+	@Unique
+	private com.google.gson.JsonObject windowLayoutObject() {
+		if(extrasLayoutDirty && windowLayoutCache != null) return windowLayoutCache;
+		String json = settings.getWindowLayout();
+		if(json == null) json = "{}";
+		if(!json.equals(windowLayoutCacheJson) || windowLayoutCache == null) {
+			windowLayoutCacheJson = json;
+			try {
+				windowLayoutCache = com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+			}
+			catch(Exception e) {
+				windowLayoutCache = new com.google.gson.JsonObject();
+			}
+		}
+		return windowLayoutCache;
+	}
+
+	@Unique
+	private void extrasStoreLayout(com.google.gson.JsonObject object) {
+		windowLayoutCache = object;
+		windowLayoutCacheJson = object.toString();
+		extrasLayoutDirty = true;
+	}
+
+	@Unique
+	/* Writing settings.json on every wheel tick would thrash the disk, so writes are throttled */
+	private void extrasFlushLayout(boolean force) {
+		long now = System.currentTimeMillis();
+		if(!extrasLayoutDirty && !force) return;
+		if(!force && now - extrasLayoutFlushAt < 1500L) return;
+		extrasLayoutFlushAt = now;
+		extrasLayoutDirty = false;
+		if(settingsManager == null) return;
+		String json = windowLayoutCache == null ? "{}" : windowLayoutCache.toString();
+		windowLayoutCacheJson = json;
+		settingsManager.setTextSetting(ExtrasSettings.WINDOW_LAYOUT, json);
+	}
+
+	@Unique
+	private static @Nullable double[] extrasReadPlacement(com.google.gson.JsonArray array) {
+		if(array == null || array.size() < 4) return null;
+		int count = Math.min(5, array.size());
+		double[] values = new double[count];
+		for(int i = 0; i < count; i++) {
+			values[i] = array.get(i).getAsDouble();
+		}
+		return values;
+	}
+
+	@Unique
+	private static @Nullable String extrasAppId(WindowDisplay display) {
+		if(display == null || !(display.window instanceof WLCToplevel toplevel)) return null;
+		String appId = toplevel.appID;
+		if(appId == null || appId.isEmpty()) return null;
+		return appId;
+	}
+
+	@Unique
+	/* Saved placement of an application window in the given camera profile, relative to the player */
+	public @Nullable double[] getWindowPlacementFor(String profile, String appId) {
+		if(appId == null || appId.isEmpty()) return null;
+		com.google.gson.JsonObject object = windowLayoutObject();
+		if(!object.has(appId)) return null;
+		com.google.gson.JsonElement entry = object.get(appId);
+		if(entry.isJsonObject()) {
+			com.google.gson.JsonObject profiles = entry.getAsJsonObject();
+			if(profiles.has(profile) && profiles.get(profile).isJsonArray()) {
+				return extrasReadPlacement(profiles.getAsJsonArray(profile));
+			}
+			return null;
+		}
+		if(entry.isJsonArray()) {
+			// Layouts saved before the split were shared by all camera modes
+			return extrasReadPlacement(entry.getAsJsonArray());
+		}
+		return null;
+	}
+
+	@Unique
+	/* Saved placement of an application window for the camera mode that is active right now */
+	public @Nullable double[] getWindowPlacement(String appId) {
+		return getWindowPlacementFor(extrasCurrentProfile(), appId);
+	}
+
+	@Unique
+	/* Any saved placement, used to restore a window the first time it shows up */
+	public @Nullable double[] getWindowPlacementAny(String appId) {
+		if(appId == null || appId.isEmpty()) return null;
+		com.google.gson.JsonObject object = windowLayoutObject();
+		if(!object.has(appId)) return null;
+		com.google.gson.JsonElement entry = object.get(appId);
+		if(entry.isJsonArray()) return extrasReadPlacement(entry.getAsJsonArray());
+		if(entry.isJsonObject()) {
+			com.google.gson.JsonObject profiles = entry.getAsJsonObject();
+			for(String key : EXTRA_LAYOUT_PROFILES) {
+				if(profiles.has(key) && profiles.get(key).isJsonArray()) return extrasReadPlacement(profiles.getAsJsonArray(key));
+			}
+		}
+		return null;
+	}
+
+	@Unique
+	public void saveWindowPlacementFor(String profile, String appId, Vec3 offset, float zoom, float thirdScale) {
+		if(appId == null || appId.isEmpty() || Minecraft.getInstance().player == null) return;
+		
+		com.google.gson.JsonObject object = windowLayoutObject().deepCopy();
+		com.google.gson.JsonObject entry = new com.google.gson.JsonObject();
+		if(object.has(appId)) {
+			com.google.gson.JsonElement old = object.get(appId);
+			if(old.isJsonObject()) {
+				entry = old.getAsJsonObject().deepCopy();
+			}
+			else if(old.isJsonArray()) {
+				// migrate the old shared layout into every camera profile once
+				for(String key : EXTRA_LAYOUT_PROFILES) entry.add(key, old.deepCopy());
+			}
+		}
+		
+		com.google.gson.JsonArray array = new com.google.gson.JsonArray();
+		array.add(Math.round(offset.x * 100.0) / 100.0);
+		array.add(Math.round(offset.y * 100.0) / 100.0);
+		array.add(Math.round(offset.z * 100.0) / 100.0);
+		array.add(Math.round(zoom * 100.0) / 100.0);
+		array.add(Math.round(thirdScale * 100.0) / 100.0);
+		entry.add(profile, array);
+		object.add(appId, entry);
+		
+		extrasStoreLayout(object);
+		extrasFlushLayout(false);
+	}
+
+	@Unique
+	public void saveWindowPlacement(String appId, Vec3 offset, float zoom, float thirdScale) {
+		saveWindowPlacementFor(extrasCurrentProfile(), appId, offset, zoom, thirdScale);
+	}
+
+	@Unique
+	public void saveCurrentPlacementFor(String profile, WindowDisplay display) {
+		if(Minecraft.getInstance().player == null) return;
+		String appId = extrasAppId(display);
+		if(appId == null) return;
+		
+		Vec3 offset = display.pivot.subtract(Minecraft.getInstance().player.position());
+		saveWindowPlacementFor(profile, appId, offset, display.zoom, display.thirdScale);
+	}
+
+	@Unique
+	public void saveCurrentPlacement(WindowDisplay display) {
+		saveCurrentPlacementFor(extrasCurrentProfile(), display);
+	}
+
+	@Unique
+	/* Applies the stored layout of one camera profile to all windows */
+	private void extrasApplyLayout(String profile) {
+		Minecraft minecraft = Minecraft.getInstance();
+		if(minecraft.player == null) return;
+		
+		Vec3 playerPos = minecraft.player.position();
+		double yaw = Math.toRadians(minecraft.player.getYRot());
+		Vec3 rightBody = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
+		Vec3 forwardBody = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+		
+		for(WindowDisplay display : displays) {
+			String appId = extrasAppId(display);
+			if(appId == null) continue;
+			double[] saved = getWindowPlacementFor(profile, appId);
+			if(saved == null) continue;
+			
+			display.pivot = playerPos.add(saved[0], saved[1], saved[2]);
+			display.zoom = (float) saved[3];
+			if(saved.length >= 5) display.thirdScale = (float) saved[4];
+			
+			Vec3 delta = display.pivot.subtract(playerPos);
+			display.followManualOffset = new Vec3(delta.dot(rightBody), delta.y, delta.dot(forwardBody));
+		}
+	}
+
+	@Unique
+	/* Every camera mode keeps its own window layout: save the old one, load the new one */
+	private void extrasTickCameraLayout() {
+		Minecraft minecraft = Minecraft.getInstance();
+		if(minecraft.player == null) return;
+		CameraType type = minecraft.options.getCameraType();
+		if(extrasLastCameraType == null) {
+			extrasLastCameraType = type;
+			return;
+		}
+		if(type == extrasLastCameraType) {
+			extrasFlushLayout(false);
+			return;
+		}
+		
+		// Layouts are saved when the user actually moves or resizes a window, so a
+		// camera mode switch only loads the stored layout of the new mode.
+		extrasLastCameraType = type;
+		extrasApplyLayout(extrasLayoutProfile(type));
+		extrasFlushLayout(true);
+	}
+
+	@Unique
+	/* Favourite and recently launched applications */
+	public String[] getFavoriteApps() {
+		return parseAppList(settings.getFavoriteApps());
+	}
+
+	@Unique
+	public String[] getRecentApps() {
+		return parseAppList(settings.getRecentApps());
+	}
+
+	@Unique
+	public boolean isFavorite(String appId) {
+		for(String id : getFavoriteApps()) {
+			if(id.equals(appId)) return true;
+		}
+		return false;
+	}
+
+	@Unique
+	public void toggleFavorite(String appId) {
+		if(appId == null) return;
+		java.util.List<String> favorites = new java.util.ArrayList<>(java.util.Arrays.asList(getFavoriteApps()));
+		if(favorites.contains(appId)) favorites.remove(appId);
+		else favorites.add(0, appId);
+		if(favorites.size() > 32) favorites = favorites.subList(0, 32);
+		settingsManager.setTextSetting(WaylandCraftSettings.FAVORITE_APPS, toJsonArray(favorites));
+	}
+
+	@Unique
+	public void recordRecentApp(String appId) {
+		if(appId == null) return;
+		java.util.List<String> recent = new java.util.ArrayList<>(java.util.Arrays.asList(getRecentApps()));
+		recent.remove(appId);
+		recent.add(0, appId);
+		if(recent.size() > 12) recent = recent.subList(0, 12);
+		settingsManager.setTextSetting(WaylandCraftSettings.RECENT_APPS, toJsonArray(recent));
+	}
+
+	@Unique
+	private static String[] parseAppList(String json) {
+		if(json == null || json.isEmpty()) return new String[0];
+		try {
+			String[] parsed = new com.google.gson.Gson().fromJson(json, String[].class);
+			return parsed != null ? parsed : new String[0];
+		}
+		catch(Exception e) {
+			return new String[0];
+		}
+	}
+
+	@Unique
+	private static String toJsonArray(java.util.List<String> values) {
+		com.google.gson.JsonArray array = new com.google.gson.JsonArray();
+		for(String value : values) array.add(value);
+		return array.toString();
+	}
+
+	@Unique
+	/* Terminate the application that owns the given window */
+	public void killToplevel(@Nullable WLCToplevel toplevel) {
+		if(toplevel == null || bridge == null || !bridge.isActive()) return;
+		
+		int pid = bridge.getToplevelClientPid(toplevel);
+		if(pid <= 0) return;
+		
+		Optional<ProcessHandle> handle = ProcessHandle.of(pid);
+		if(handle.isEmpty()) return;
+		ProcessHandle proc = handle.get();
+		
+		proc.destroy();
+		Thread killer = new Thread(() -> {
+			try {
+				Thread.sleep(1500L);
+			} catch (InterruptedException e) {
+				return;
+			}
+			if(proc.isAlive()) proc.destroyForcibly();
+		}, "waylandcraft-kill-" + pid);
+		killer.setDaemon(true);
+		killer.start();
+	}
+
+	@Unique
+	/* Bring a window to the front of the rendering order */
+	/* Focus a window after the player has been looking at it for a second.
+	 * The range is much larger than the interaction range, so distant windows can
+	 * be activated just by looking at them.
+	 */
+	private void updateHoverFocus(Camera camera) {
+		if(settings == null || !settings.getFocusOnHover() || bridge == null || !bridge.isActive()) {
+			resetHoverFocus();
+			return;
+		}
+		if(Minecraft.getInstance().screen != null || Minecraft.getInstance().level == null) {
+			resetHoverFocus();
+			return;
+		}
+		
+		Vec3 pos = camera.position();
+		Vec3 look = new Vec3(camera.forwardVector()).normalize();
+		WindowDisplay best = null;
+		double bestDistance = 24.0;
+		
+		for(WindowDisplay display : displays) {
+			DisplayHitResult hit = display.intersect(pos, look);
+			if(hit == null || hit.isMiss()) continue;
+			double distance = hit.position.distanceTo(pos);
+			if(distance < bestDistance) {
+				bestDistance = distance;
+				best = display;
+			}
+		}
+		
+		if(best == null) {
+			resetHoverFocus();
+			return;
+		}
+		
+		long now = System.currentTimeMillis();
+		if(hoverFocusCandidate != best) {
+			hoverFocusCandidate = best;
+			hoverFocusSince = now;
+			hoverFocusApplied = false;
+			return;
+		}
+		
+		if(!hoverFocusApplied && now - hoverFocusSince >= 1000L) {
+			hoverFocusApplied = true;
+			if(best.window instanceof WLCToplevel toplevel) {
+				raiseDisplay(best);
+				bridge.focusSurface(toplevel);
+			}
+		}
+	}
+
+	@Unique
+	private void resetHoverFocus() {
+		hoverFocusCandidate = null;
+		hoverFocusSince = 0L;
+		hoverFocusApplied = false;
+	}
+
+	@Unique
+	public void raiseDisplay(WindowDisplay display) {
+		if(display == null) return;
+		if(displays.remove(display)) {
+			displays.add(display);
+		}
+	}
+
+	@Unique
+	/* Hide the given window (minimize) */
+	public void minimizeToplevel(@Nullable WLCToplevel toplevel) {
+		if(toplevel == null) return;
+		displays.removeIf((display) -> display.window == toplevel);
+	}
+
+	@Overwrite
+	private void onClientJoin(ClientPacketListener listener, PacketSender sender, Minecraft minecraft) {
+		minecraft.getChatListener().handleSystemMessage(Component.translatable("waylandcraft.chat.compositor_running", waylandSocket), false);
+		if(x11Display != null) minecraft.getChatListener().handleSystemMessage(Component.translatable("waylandcraft.chat.xwayland_running", x11Display), false);
+		itemManager.giveItemsIfMissing(bridge.getMappedToplevels());
+	}
+
+	@Unique
+	/* Newly opened app windows are placed in front of the player, so launching an app
+	 * from the in-game app launcher shows up as a window right away.
+	 */
+	private void renumberFollowSlots() {
+		int slot = 0;
+		for(WindowDisplay display : displays) {
+			if(display.following) display.followSlot = slot++;
+		}
+	}
+
+	@Unique
+	private void autoPlaceToplevels(WLCToplevel[] toplevels) {
+		if(toplevels.length == 0) return;
+		if(Minecraft.getInstance().level == null) return;
+		
+		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+		Vec3 pos = camera.position();
+		Vec3 look = new Vec3(camera.forwardVector()).normalize();
+		Vec3 up = new Vec3(camera.upVector()).normalize();
+		
+		for(WLCToplevel toplevel : toplevels) {
+			if(toplevel == null || hasDisplayFor(toplevel)) continue;
+			
+			WindowDisplay display = getOrCreateDisplay(toplevel);
+			display.anchorDistance = 2.5;
+			
+			String appId = toplevel instanceof WLCToplevel t ? t.appID : null;
+			double[] saved = getWindowPlacement(appId);
+			if(saved == null) saved = getWindowPlacementAny(appId);
+			if(saved != null && Minecraft.getInstance().player != null) {
+				// Restore the place where the window was left last time
+				display.pivot = Minecraft.getInstance().player.position().add(saved[0], saved[1], saved[2]);
+				display.zoom = (float) saved[3];
+				if(saved.length >= 5) {
+					display.thirdScale = (float) saved[4];
+				}
+				display.rotate(look.reverse(), up.reverse());
+				display.resolveIntoFreeSpace(true);
+				
+				// Follow mode should keep extrasSelf() restored spot as well
+				Vec3 delta = display.pivot.subtract(Minecraft.getInstance().player.position());
+				double yaw = Math.toRadians(Minecraft.getInstance().player.getYRot());
+				Vec3 rightBody = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
+				Vec3 forwardBody = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+				display.followManualOffset = new Vec3(delta.dot(rightBody), delta.y, delta.dot(forwardBody));
+			}
+			else {
+				display.pivot = pos.add(look.scale(2.5));
+				display.rotate(look.reverse(), up.reverse());
+				display.resolveIntoFreeSpace(true);
+				display.followManualOffset = null;
+			}
+		}
+	}
+
+	@Overwrite
+	public WindowDisplay getOrCreateDisplay(WLCAbstractWindow window) {
+		WindowDisplay display = getDisplay(window);
+		if(display != null) return display;
+		
+		display = new WindowDisplay(window);
+		display.billboard = settings.getFaceMeByDefault();
+		displays.add(display);
+		
+		return display;
+	}
+
+	@Overwrite
+	private void processPointerMotion(Camera camera) {
+		if(bridge == null || !bridge.isActive()) return;
+		this.cursorShape = null;
+		
+		if(pointerCapture != null) {
+			if(!pointerCapture.isValid()) {
+				disablePointerCapture();
+				return;
+			}
+			
+			if(pointerCapture instanceof LockedPointerCapture) this.cursorShape = bridge.getCursorShape();
+			else this.cursorShape = CursorShape.HIDE;
+			
+			boolean locked = pointerCapture.surface != null && pointerCapture.surface.isAlive() && bridge.maybeLockPointer(pointerCapture.surface);
+			boolean detach = settings.getDetachCursor();
+			if(pointerCapture instanceof LockedPointerCapture && !locked) {
+				PointerCapture old = pointerCapture;
+				disablePointerCapture();
+				if(detach) {
+					pointerCapture = ((WaylandCraft)(Object)this).new MotionPointerCapture(old.display, old.pressedButtons);
+				}
+			}
+			else if(pointerCapture instanceof MotionPointerCapture && locked) {
+				PointerCapture old = pointerCapture;
+				disablePointerCapture();
+				if(detach) {
+					pointerCapture = ((WaylandCraft)(Object)this).new LockedPointerCapture(old.display, old.surface, old.pressedButtons);
+				}
+			}
+			
+			return;
+		}
+		
+		// Reset hovered display and pick block override
+		this.hoveredDisplay = null;
+		this.overridePickBlock = false;
+		
+		if(Minecraft.getInstance().screen instanceof WindowManagerScreen) {
+			return;
+		}
+		else if(Minecraft.getInstance().screen != null) {
+			pointerGrabs.releaseAll();
+			bridge.sendMotionOutside();
+			return;
+		}
+		
+		Vec3 pos = camera.position();
+		Vec3 look = new Vec3(camera.forwardVector());
+		Vec3 up = new Vec3(camera.upVector());
+		
+		DisplayHitResult finalHitResult = null;
+		double finalDistance = Double.POSITIVE_INFINITY;
+		for(WindowDisplay display : displays) {
+			DisplayHitResult hit = display.intersect(pos, look);
+			if(hit == null || hit.isMiss()) continue;
+			
+			double dist = hit.position.distanceToSqr(pos);
+			if(finalHitResult == null || dist < finalDistance) {
+				finalHitResult = hit;
+				finalDistance = dist;
+			}
+		}
+		
+		// Check if game hit result closer
+		// Must use trueGameHitResult because the game hit result is overridden by overridePickBlock
+		HitResult gameHitResult = trueGameHitResult;
+		double gameHitDistance = (gameHitResult == null || gameHitResult.getType() == HitResult.Type.MISS) ? Double.POSITIVE_INFINITY : gameHitResult.getLocation().distanceToSqr(pos);
+		if(gameHitDistance < finalDistance) finalHitResult = null;
+		
+		// Check for player reach
+		if(finalHitResult != null && !finalHitResult.position.closerThan(pos, Minecraft.getInstance().player.blockInteractionRange())) finalHitResult = null;
+		
+		if(!pointerGrabs.isExclusiveGrabActive()) hoveredDisplay = finalHitResult;
+		
+		// Check for pointer grab and short-circuit if any
+		if(pointerGrabs.isGrabActive()) {
+			this.overridePickBlock = true;
+			this.cursorShape = bridge.getCursorShape();
+			
+			pointerGrabs.moveWorld(pos, look, up, camera.yRot(), camera.xRot());
+			if(finalHitResult != null) {
+				pointerGrabs.hover(finalHitResult.target.window, finalHitResult.surface, finalHitResult.surfaceLocalRelative.x, finalHitResult.surfaceLocalRelative.y);
+			}
+			else {
+				pointerGrabs.hoverNone();
+			}
+			
+			return;
+		}
+		
+		/* All of the following code will only be executed when there aren't any active pointer grabs */
+		
+		if(hoveredDisplay != null && !canStartInteracting()) hoveredDisplay = null;
+		
+		if(hoveredDisplay != null) {
+			this.overridePickBlock = true;
+		}
+		
+		if(hoveredDisplay != null && hoveredDisplay.dist >= 0) {
+			WindowDisplay display = hoveredDisplay.target;
+			WLCSurface surface = hoveredDisplay.surface;
+			Vec3 rel = hoveredDisplay.surfaceLocalRelative;
+			
+			this.cursorShape = bridge.getCursorShape();
+			bridge.sendMotionRefocus(surface, rel.x, rel.y);
+			
+			if(keyboardCaptureMode != KeyboardCaptureMode.NONE) {
+				boolean pointerLocked = bridge.maybeLockPointer(surface);
+				if(pointerLocked) {
+					pointerCapture = ((WaylandCraft)(Object)this).new LockedPointerCapture(display, surface);
+				}
+				else if(settings.getDetachCursor()) {
+					pointerCapture = ((WaylandCraft)(Object)this).new MotionPointerCapture(display);
+				}
+			}
+			
+
+		}
+		else {
+			bridge.sendMotionOutside();
+		}
+	}
+
+	@Overwrite
+	/* Handle mouse button input
+	 * Returns true when the mouse button action has been consumed
+	 */
+	public boolean onButtonPress(long windowHandle, int button, int action, int modifiers) {
+		if(bridge == null || !bridge.isActive()) return false;
+		
+		if(pointerCapture != null) {
+			if(action == 1 && !pointerCapture.pressedButtons.contains(button)) {
+				bridge.sendButton(0x110 + button, 1);
+				pointerCapture.pressedButtons.add(button);
+			}
+			else if(action == 0 && pointerCapture.pressedButtons.contains(button)) {
+				bridge.sendButton(0x110 + button, 0);
+				pointerCapture.pressedButtons.remove(button);
+			}
+			else if(action == 0) {
+				// Forward release to minecraft if it wasn't part of extrasSelf() pointer capture
+				return false;
+			}
+			return true;
+		}
+		
+		// Hold the drag key and click a window to pick it up
+		if(action == 1 && button == 0 && keyboardCaptureMode == KeyboardCaptureMode.NONE
+				&& keyDragWindow.isDown() && !pointerGrabs.isExclusiveGrabActive()
+				&& hoveredDisplay != null && hoveredDisplay.dist >= 0) {
+			WindowDisplay display = hoveredDisplay.target;
+			
+			// Followed windows can be dragged only in first person, and they keep following
+			boolean firstPerson = Minecraft.getInstance().options.getCameraType().isFirstPerson();
+			if(!display.following || firstPerson) {
+				hoveredDisplay = null;
+				pointerGrabs.startExclusive(new CarryGrab(display));
+				return true;
+			}
+		}
+		
+		if(action == 0 && pointerGrabs.isGrabActive(button)) {
+			pointerGrabs.release(button);
+			return true;
+		}
+		
+		if(pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carry && button == 0) {
+			carry.setRotating(action == 1);
+			return true;
+		}
+		
+		if(pointerGrabs.isExclusiveGrabActive()) return true;
+		
+		// Handle implicit pointer grab button presses
+		if(action == 1) {
+			// Start new implicit grab when conditions are met
+			if(!pointerGrabs.isImplicitActive() && hoveredDisplay != null && hoveredDisplay.dist >= 0) {
+				pointerGrabs.startImplicit(hoveredDisplay);
+				WLCAbstractWindow window = hoveredDisplay.target.window;
+				if(window instanceof WLCToplevel) bridge.focusSurface((WLCToplevel) window);
+			}
+			
+			// If an implicit pointer grab is now active, capture the button press
+			if(pointerGrabs.isImplicitActive()) {
+				pointerGrabs.sendImplicitButton(button);
+				return true;
+			}
+			
+			// If clicking on a window at all, the button press should be captured, even if it wasn't passed on to the application
+			if(hoveredDisplay != null) return true;
+		}
+		
+		return false;
+	}
+
+	@Overwrite
+	/* Handle mouse being turned in game
+	 * Returns true when the mouse move has been consumed
+	 */
+	public boolean onMouseTurn(double dx, double dy) {
+		if(bridge == null || !bridge.isActive()) return false;
+		
+		if(pointerCapture == null) {
+			// While carrying a window, holding the left mouse button rotates it
+			// instead of turning the camera
+			if(pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carry && carry.isRotating()) {
+				carry.addRotation(dx, dy);
+				return true;
+			}
+			
+			return false;
+		}
+		
+		if(pointerCapture instanceof LockedPointerCapture) bridge.sendRelativeMotion(dx, dy);
+		return true;
+	}
+
+	@Overwrite
+	/* Handle mouse scroll input
+	 * Returns true when the mouse scroll action has been consumed
+	 */
+	public boolean onScroll(long windowHandle, double scrollX, double scrollY) {
+		if(bridge == null || !bridge.isActive()) return false;
+		
+		// Ctrl + scroll while carrying with X resizes the carried window
+		if(InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_LEFT_CONTROL)
+				&& pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carriedGrab
+				&& carriedGrab.window != null) {
+			carriedGrab.window.zoomBy(-scrollY);
+			saveCurrentPlacement(carriedGrab.window);
+			return true;
+		}
+		
+		// Alt + scroll on a hovered window scales it up or down
+		if(hoveredDisplay != null && hoveredDisplay.dist >= 0 && InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_LEFT_ALT)) {
+			hoveredDisplay.target.zoomBy(-scrollY);
+			saveCurrentPlacement(hoveredDisplay.target);
+			return true;
+		}
+		
+		// Scrolling while hovering a following window changes its follow distance
+		if(hoveredDisplay != null && hoveredDisplay.dist >= 0 && hoveredDisplay.target.following) {
+			hoveredDisplay.target.adjustFollowDistance(scrollY);
+			return true;
+		}
+		
+		ItemStack useItem = getPlayerUseWindowItem();
+		if(useItem != null) {
+			WLCToplevel toplevel = getToplevel(useItem);
+			if(toplevel != null) {
+				WindowDisplay display = getDisplay(toplevel);
+				if(display != null) {
+					display.adjustAnchorDistance(scrollY);
+					return true;
+				}
+			}
+		}
+
+		if(pointerGrabs.isExclusiveGrabActive()) {
+			pointerGrabs.onScroll(scrollX, scrollY);
+			return true;
+		}
+		
+		if(hoveredDisplay != null) {
+			if(hoveredDisplay.dist < 0) return true;
+			
+			bridge.sendScroll(0, -scrollY);
+			bridge.sendScroll(1, -scrollX);
+			
+			WLCAbstractWindow window = hoveredDisplay.target.window;
+			if(window instanceof WLCToplevel) bridge.focusSurface((WLCToplevel) window);
+			
+			return true;
+		}
+		
+		return false;
+	}
+
+	@Overwrite
+	/* Handle keyboard input
+	 * Returns true when the key press action has been consumed
+	 * This code just completely naively assumes that the scancode received by GLFW
+	 * is also the correct matching Wayland scancode for the default XKBConfig.
+	 * For X11 and Wayland hosts, extrasSelf() is a huge hack but should mostly work for now
+	 */
+	public boolean onKeyPress(long windowHandle, int key, int scancode, int action, int modifiers) {
+		if(bridge == null || !bridge.isActive()) return false;
+		
+		if(key == GLFW.GLFW_KEY_Q && modifiers == GLFW.GLFW_MOD_ALT) {
+			if(action == 0) return true;
+			
+			if(keyboardCaptureMode != KeyboardCaptureMode.HARD_CAPTURE) {
+				enableKeyboardCapture(true);
+			}
+			else {
+				disableKeyboardCapture();
+			}
+			return true;
+		}
+		
+		if(keyboardCaptureMode == KeyboardCaptureMode.NONE) return false;
+		
+		if((modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SHIFT | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER)) == GLFW.GLFW_MOD_CONTROL
+				&& keyboardCaptureMode != KeyboardCaptureMode.NONE) {
+			if(key == GLFW.GLFW_KEY_Q) {
+				killToplevel(bridge.getMostRecentFocus());
+				disableKeyboardCapture();
+				return true;
+			}
+			if(key == GLFW.GLFW_KEY_E) {
+				minimizeToplevel(bridge.getMostRecentFocus());
+				disableKeyboardCapture();
+				return true;
+			}
+		}
+		
+		if(keyboardCaptureMode == KeyboardCaptureMode.CAPTURE && key == GLFW.GLFW_KEY_ESCAPE) {
+			disableKeyboardCapture();
+			return true;
+		}
+		
+		if(action == GLFW.GLFW_PRESS) {
+			bridge.pressKey(scancode);
+		}
+		else if(action == GLFW.GLFW_RELEASE) {
+			bridge.releaseKey(scancode);
+		}
+		
+		return true;
+	}
+}

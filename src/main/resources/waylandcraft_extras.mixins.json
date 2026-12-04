@@ -1,0 +1,28 @@
+{
+	"required": true,
+	"package": "dev.evvie.waylandcraft.extras.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"AbstractWindowDisplayMixin",
+		"AppLauncherScreenMixin",
+		"AppWidgetMixin",
+		"SettingsWidgetMixin",
+		"WaylandCraftBridgeMixin",
+		"WaylandCraftMixin",
+		"WaylandCraftNativeLibLoaderMixin",
+		"WaylandCraftSettingsManagerMixin",
+		"WaylandCraftSettingsMixin",
+		"WaylandCraftSettingsScreenMixin",
+		"WaylandHudRendererMixin",
+		"WindowDisplayMixin",
+		"WindowGrabMixin",
+		"WindowItemManagerMixin",
+		"WindowManagerScreenMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

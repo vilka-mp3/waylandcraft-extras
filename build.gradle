@@ -1,0 +1,55 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+repositories {
+	exclusiveContent {
+		forRepository {
+			maven { name = "Modrinth"; url = "https://api.modrinth.com/maven" }
+		}
+		filter { includeGroup "maven.modrinth" }
+	}
+}
+
+def wcFork = file(providers.gradleProperty("wc_fork_dir").getOrElse("${rootDir}/../waylandcraft-kill"))
+def waylandcraftClasses = file("${buildDir}/wc-api")
+def widenedMarker = file("${buildDir}/wc-api/.widened")
+
+tasks.register('widenWaylandCraftApi', Exec) {
+	inputs.dir(file("${wcFork}/build/classes/java/main"))
+	outputs.dir(waylandcraftClasses)
+	commandLine 'python3', "${rootDir}/tools/widen_classes.py",
+		"${wcFork}/build/classes/java/main", waylandcraftClasses
+}
+
+tasks.named('compileJava') { dependsOn 'widenWaylandCraftApi' }
+
+loom {
+	accessWidenerPath = file("src/main/resources/waylandcraft_extras.classtweaker")
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	compileOnly "org.jetbrains:annotations:24.1.0"
+	compileOnly files(waylandcraftClasses)
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
