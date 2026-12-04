@@ -12,6 +12,7 @@ import dev.evvie.waylandcraft.extras.ExtrasLang;
 import dev.evvie.waylandcraft.gui.SettingsWidget;
 import dev.evvie.waylandcraft.gui.WaylandCraftSettingsScreen;
 import dev.evvie.waylandcraft.settings.WaylandCraftSettings;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ScrollableLayout;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.layouts.FrameLayout;
@@ -20,16 +21,14 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/* Replaces the flat settings list with a compact, sectioned editor:
- * General, First person and Third person. The add-on starts in English;
- * the "Russian language" switch turns the add-on text into Russian.
+/* Settings screen with tabs: General, First person, Third person and Fun.
+ * The add-on starts in English; "Russian language" switches its own texts.
  */
 @Mixin(WaylandCraftSettingsScreen.class)
 public abstract class WaylandCraftSettingsScreenMixin extends Screen {
 
-	protected WaylandCraftSettingsScreenMixin(Component p0) {
-		super(p0);
-	}
+	@Unique
+	private static int extrasSelectedTab = 0;
 
 	@Shadow
 	private WaylandCraft wlc;
@@ -39,6 +38,10 @@ public abstract class WaylandCraftSettingsScreenMixin extends Screen {
 
 	@Shadow
 	private ArrayList<SettingsWidget> settingsWidgets;
+
+	protected WaylandCraftSettingsScreenMixin(Component p0) {
+		super(p0);
+	}
 
 	@Unique
 	private void extrasSection(LinearLayout content, String text) {
@@ -66,47 +69,100 @@ public abstract class WaylandCraftSettingsScreenMixin extends Screen {
 		content.addChild(widget);
 	}
 
+	@Unique
+	private static String tr(String english, String russian) {
+		return ExtrasLang.tr(english, russian);
+	}
+
 	@Overwrite
 	protected void init() {
 		settingsWidgets.clear();
 
-		LinearLayout content = LinearLayout.vertical().spacing(5);
+		String[] tabs = {
+				tr("General", "Общие"),
+				tr("First person", "1-е лицо"),
+				tr("Third person", "3-е лицо"),
+				tr("Fun", "Fun")
+		};
+		int tabsWidth = Math.min(420, Math.max(320, width - 40));
+		int tabWidth = tabsWidth / tabs.length;
+		int tabsX = width / 2 - tabsWidth / 2;
+		for(int i = 0; i < tabs.length; i++) {
+			final int index = i;
+			Button button = Button.builder(Component.literal(tabs[i]), b -> {
+				extrasSelectedTab = index;
+				rebuildWidgets();
+			}).bounds(tabsX + i * tabWidth, 26, tabWidth - 4, 20).build();
+			button.active = extrasSelectedTab != i;
+			addRenderableWidget(button);
+		}
 
-		extrasSection(content, ExtrasLang.tr("General", "Общие"));
-		extrasBool(content, WaylandCraftSettings.FOCUS_ON_HOVER,
-				ExtrasLang.tr("Focus window on hover", "Фокусировать окно при наведении"));
-		extrasInt(content, WaylandCraftSettings.PIXELS_PER_BLOCK,
-				ExtrasLang.tr("Screen pixels per block", "Пикселей экрана на блок"));
-		extrasText(content, WaylandCraftSettings.TERMINAL_CHOICE,
-				ExtrasLang.tr("Default terminal", "Терминал по умолчанию"));
-		extrasBool(content, WaylandCraftSettings.DETACH_CURSOR,
-				ExtrasLang.tr("Detach cursor in capture mode", "Отделять курсор в режиме захвата"));
-		extrasBool(content, "modLanguageRussian",
-				ExtrasLang.tr("Russian language (reopen settings)", "Русский язык (переоткрой настройки)"));
-
-		extrasSection(content, ExtrasLang.tr("First person", "Первое лицо"));
-		extrasBool(content, WaylandCraftSettings.FACE_ME_BY_DEFAULT,
-				ExtrasLang.tr("Windows always look at me", "Окна всегда смотрят на меня"));
-
-		extrasSection(content, ExtrasLang.tr("Third person", "Третье лицо"));
-		extrasText(content, WaylandCraftSettings.FOLLOW_SIDE,
-				ExtrasLang.tr("Follow side (right/left/behind)", "Сторона следования (right/left/behind)"));
-		extrasInt(content, WaylandCraftSettings.FOLLOW_SCALE_PERCENT,
-				ExtrasLang.tr("Follow window size (%)", "Размер окна при следовании (%)"));
-		extrasBool(content, WaylandCraftSettings.FOLLOW_EDGE,
-				ExtrasLang.tr("Followed window goes to the screen edge", "Уводить окно к краю экрана"));
-		extrasInt(content, WaylandCraftSettings.FOLLOW_DISTANCE,
-				ExtrasLang.tr("Follow distance (blocks)", "Дистанция следования (блоки)"));
-
-		FrameLayout header = new FrameLayout(0, 0, width, 25);
+		FrameLayout header = new FrameLayout(0, 0, width, 22);
 		header.addChild(new StringWidget(title, font), LayoutSettings.defaults().align(0.5f, 0.5f));
 		header.arrangeElements();
-		header.visitWidgets((w) -> addRenderableWidget(w));
+		header.visitWidgets(w -> addRenderableWidget(w));
 
-		layout = new ScrollableLayout(minecraft, content, height - 75);
-		layout.setPosition(width / 2 - SettingsWidget.WIDTH / 2 - 25 / 2, 50);
+		LinearLayout content = LinearLayout.vertical().spacing(5);
+		switch(extrasSelectedTab) {
+			case 1 -> buildFirstPersonTab(content);
+			case 2 -> buildThirdPersonTab(content);
+			case 3 -> buildFunTab(content);
+			default -> buildGeneralTab(content);
+		}
+
+		layout = new ScrollableLayout(minecraft, content, height - 90);
+		layout.setPosition(width / 2 - SettingsWidget.WIDTH / 2 - 12, 56);
 		layout.arrangeElements();
-		layout.visitWidgets((w) -> addRenderableWidget(w));
+		layout.visitWidgets(w -> addRenderableWidget(w));
+	}
+
+	@Unique
+	private void buildGeneralTab(LinearLayout content) {
+		extrasBool(content, WaylandCraftSettings.FOCUS_ON_HOVER,
+				tr("Focus window on hover", "Фокусировать окно при наведении"));
+		extrasInt(content, WaylandCraftSettings.PIXELS_PER_BLOCK,
+				tr("Screen pixels per block", "Пикселей экрана на блок"));
+		extrasText(content, WaylandCraftSettings.TERMINAL_CHOICE,
+				tr("Default terminal", "Терминал по умолчанию"));
+		extrasBool(content, WaylandCraftSettings.DETACH_CURSOR,
+				tr("Detach cursor in capture mode", "Отделять курсор в режиме захвата"));
+		extrasBool(content, "appTooltips",
+				tr("App info tooltips on window items", "Инфо о приложении в тултипах окон"));
+		extrasBool(content, "smoothWindowAnimation",
+				tr("Smooth size/distance animation", "Плавная анимация размера/дистанции"));
+		extrasBool(content, "modLanguageRussian",
+				tr("Russian language (reopen settings)", "Русский язык (переоткрой настройки)"));
+	}
+
+	@Unique
+	private void buildFirstPersonTab(LinearLayout content) {
+		extrasBool(content, WaylandCraftSettings.FACE_ME_BY_DEFAULT,
+				tr("Windows always look at me", "Окна всегда смотрят на меня"));
+	}
+
+	@Unique
+	private void buildThirdPersonTab(LinearLayout content) {
+		extrasText(content, WaylandCraftSettings.FOLLOW_SIDE,
+				tr("Follow side (right/left/behind)", "Сторона следования (right/left/behind)"));
+		extrasInt(content, WaylandCraftSettings.FOLLOW_SCALE_PERCENT,
+				tr("Follow window size (%)", "Размер окна при следовании (%)"));
+		extrasBool(content, WaylandCraftSettings.FOLLOW_EDGE,
+				tr("Followed window goes to the screen edge", "Уводить окно к краю экрана"));
+		extrasInt(content, WaylandCraftSettings.FOLLOW_DISTANCE,
+				tr("Follow distance (blocks)", "Дистанция следования (блоки)"));
+		extrasBool(content, "orbitIcons",
+				tr("Orbit icons in front view (2nd person)", "Иконки по орбите в виде спереди (2-е лицо)"));
+	}
+
+	@Unique
+	private void buildFunTab(LinearLayout content) {
+		extrasSection(content, tr("Experiments", "Эксперименты"));
+		extrasBool(content, "bowClosesWindows",
+				tr("Arrows close applications", "Стрелы закрывают приложения"));
+		extrasBool(content, "windowTracers",
+				tr("Window tracers (ribbon behind moving windows)", "Трейсеры окон (лента за движущимися окнами)"));
+		extrasBool(content, "appParticleColors",
+				tr("Use app colours for Inventory Particles", "Цвета приложения для Inventory Particles"));
 	}
 
 	@Overwrite
@@ -114,7 +170,7 @@ public abstract class WaylandCraftSettingsScreenMixin extends Screen {
 		for(SettingsWidget widget : settingsWidgets) {
 			widget.saveValue();
 		}
-		// The language switch may have been toggled: drop the cached translation
 		ExtrasLang.refresh();
+		dev.evvie.waylandcraft.extras.ExtrasOptions.refresh();
 	}
 }

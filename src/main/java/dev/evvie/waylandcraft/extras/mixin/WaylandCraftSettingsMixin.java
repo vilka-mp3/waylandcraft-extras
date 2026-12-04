@@ -40,6 +40,24 @@ public abstract class WaylandCraftSettingsMixin {
 	boolean modLanguageRussian = false;
 
 	@Unique
+	boolean smoothWindowAnimation = true;
+
+	@Unique
+	boolean appTooltips = true;
+
+	@Unique
+	boolean windowTracers = false;
+
+	@Unique
+	boolean bowClosesWindows = false;
+
+	@Unique
+	boolean orbitIcons = false;
+
+	@Unique
+	boolean appParticleColors = true;
+
+	@Unique
 	String followSide = "right";
 
 	@Unique

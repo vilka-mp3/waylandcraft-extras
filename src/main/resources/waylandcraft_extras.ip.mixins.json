@@ -1,0 +1,11 @@
+{
+	"required": false,
+	"package": "dev.evvie.waylandcraft.extras.mixin.ip",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"InventoryParticlesMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

@@ -31,6 +31,12 @@ import dev.evvie.waylandcraft.desktop.XDGDesktopManager;
 import dev.evvie.waylandcraft.displays.AbstractWindowDisplay.AttachState;
 import dev.evvie.waylandcraft.displays.WindowDisplay;
 import dev.evvie.waylandcraft.displays.WindowDisplay.DisplayHitResult;
+import dev.evvie.waylandcraft.extras.AppInfo;
+import dev.evvie.waylandcraft.extras.ExtrasOptions;
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.evvie.waylandcraft.render.RenderUtils;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.phys.AABB;
 import dev.evvie.waylandcraft.extras.ExtrasLang;
 import dev.evvie.waylandcraft.grabs.CarryGrab;
 import dev.evvie.waylandcraft.grabs.DNDGrab;
@@ -281,6 +287,12 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		ClientPlayConnectionEvents.JOIN.register(extrasSelf()::onClientJoin);
 		ClientPlayConnectionEvents.DISCONNECT.register(extrasSelf()::onClientDisconnect);
 		ItemTooltipCallback.EVENT.register(extrasSelf()::addWindowItemTooltip);
+		ItemTooltipCallback.EVENT.register((stack, tooltipContext, flag, lines) -> {
+			try {
+				if(ExtrasOptions.appTooltips) AppInfo.appendTooltip(stack, lines);
+			}
+			catch(Throwable ignored) {}
+		});
 		ClientTickEvents.START_CLIENT_TICK.register(itemManager);
 		
 		WaylandCraftCommon.instance.windowItemInteractionProvider = itemManager;
@@ -331,6 +343,8 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 			
 			display.renderOutline(ctx, 0xFFFFFFFF, 1.0f);
 		}
+		
+		extrasRenderTracers(ctx);
 	}
 
 	@Overwrite
@@ -397,6 +411,8 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 				alive = display.window.isAlive();
 			}
 			catch(RuntimeException ignored) {}
+			extrasDistanceTargets.remove(display);
+			extrasTracers.remove(display);
 			if(!alive) {
 				String closedAppId = extrasAppId(display);
 				if(closedAppId != null) extrasForgetLayout(closedAppId);
@@ -419,6 +435,10 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		for(WindowDisplay display : displays) {
 			if(!(display.window instanceof WLCToplevel)) continue;
 			if(!display.isValid()) continue;
+			
+			extrasTickDistanceAnimation(display);
+			extrasRecordTracer(display);
+			if(extrasTickOrbit(display)) continue;
 			
 			// While the player is pointing at the window, keep its orientation still for a moment
 			// so that corners and edges can be clicked reliably
@@ -445,7 +465,9 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 
 	@Overwrite
 	public void onClientTick(Minecraft minecraft) {
+		ExtrasOptions.refresh();
 		extrasTickCameraLayout();
+		extrasTickBowCloses();
 		updateHoverFocus(minecraft.gameRenderer.getMainCamera());
 		if(minecraft.player == null) return;
 		if(bridge == null || !bridge.isActive()) return;
@@ -865,8 +887,15 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		double target = Math.clamp(display.anchorDistance + step, 0.5d, 20.0d);
 		Vec3 dir = display.pivot.subtract(playerPos);
 		if(dir.lengthSqr() < 1.0E-4) dir = new Vec3(0, 0, 1);
-		display.pivot = playerPos.add(dir.normalize().scale(target));
-		display.updateGeometry();
+		Vec3 targetPos = playerPos.add(dir.normalize().scale(target));
+		if(ExtrasOptions.smoothWindowAnimation && !display.following) {
+			// Smooth slide to the new distance instead of jumping there
+			extrasDistanceTargets.put(display, targetPos);
+		}
+		else {
+			display.pivot = targetPos;
+			display.updateGeometry();
+		}
 		display.anchorDistance = target;
 
 		if(display.following) {
@@ -995,6 +1024,8 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		}
 
 		extrasLastCameraType = type;
+		extrasTracers.clear();
+		extrasDistanceTargets.clear();
 		extrasApplyLayout(newProfile);
 		extrasFlushLayout(true);
 	}
@@ -1612,4 +1643,124 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		
 		return true;
 	}
+
+	@Unique
+	private final java.util.Map<WindowDisplay, Vec3> extrasDistanceTargets = new java.util.IdentityHashMap<>();
+
+	@Unique
+	private final java.util.Map<WindowDisplay, java.util.ArrayDeque<Vec3>> extrasTracers = new java.util.IdentityHashMap<>();
+
+	@Unique
+	/* Smoothly slides a window towards the distance the player scrolled to */
+	private void extrasTickDistanceAnimation(WindowDisplay display) {
+		Vec3 target = extrasDistanceTargets.get(display);
+		if(target == null) return;
+		if(pointerGrabs.activeExclusiveGrab() instanceof CarryGrab carry && carry.window == display) {
+			extrasDistanceTargets.remove(display);
+			return;
+		}
+		Vec3 next = display.pivot.add(target.subtract(display.pivot).scale(0.22));
+		if(next.distanceToSqr(target) < 1.0E-4) {
+			display.pivot = target;
+			extrasDistanceTargets.remove(display);
+		}
+		else {
+			display.pivot = next;
+		}
+		display.updateGeometry();
+	}
+
+	@Unique
+	private void extrasRecordTracer(WindowDisplay display) {
+		if(!ExtrasOptions.windowTracers) return;
+		java.util.ArrayDeque<Vec3> history = extrasTracers.computeIfAbsent(display, d -> new java.util.ArrayDeque<>());
+		Vec3 last = history.peekLast();
+		if(last == null || last.distanceToSqr(display.pivot) > 4.0E-4) {
+			history.addLast(display.pivot);
+			while(history.size() > 28) history.removeFirst();
+		}
+	}
+
+	@Unique
+	private void extrasRenderTracers(LevelRenderContext ctx) {
+		if(!ExtrasOptions.windowTracers || extrasTracers.isEmpty()) return;
+		Vec3 cameraPos = ctx.levelState().cameraRenderState.pos;
+		PoseStack poseStack = ctx.poseStack();
+		poseStack.pushPose();
+		poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
+		for(java.util.Map.Entry<WindowDisplay, java.util.ArrayDeque<Vec3>> entry : extrasTracers.entrySet()) {
+			java.util.ArrayDeque<Vec3> history = entry.getValue();
+			if(history.size() < 2) continue;
+			Vec3[] points = history.toArray(new Vec3[0]);
+			RenderUtils.renderLineStrip(poseStack, ctx.submitNodeCollector(), points, extrasTracerColor(entry.getKey()), 2.0f);
+		}
+		poseStack.popPose();
+	}
+
+	@Unique
+	private static int extrasTracerColor(WindowDisplay display) {
+		String appId = extrasAppId(display);
+		int[] colors = AppInfo.colorsFor(appId);
+		int rgb = colors != null ? colors[0] & 0xFFFFFF : 0x66CCFF;
+		return 0xCC000000 | rgb;
+	}
+
+	@Unique
+	/* Second-person orbit: in the front view the windows shrink to icon size and
+	 * slowly orbit around the player.
+	 */
+	private boolean extrasTickOrbit(WindowDisplay display) {
+		if(!ExtrasOptions.orbitIcons) return false;
+		Minecraft minecraft = Minecraft.getInstance();
+		if(minecraft.player == null || minecraft.options.getCameraType() != CameraType.THIRD_PERSON_FRONT) return false;
+		int count = Math.max(1, displays.size());
+		int index = Math.max(0, displays.indexOf(display));
+		double angle = System.currentTimeMillis() / 1400.0 + index * (Math.PI * 2.0 / count);
+		Vec3 center = minecraft.player.position().add(0, 1.5, 0);
+		double radius = 2.3;
+		Vec3 target = center.add(Math.cos(angle) * radius, Math.sin(angle * 2.0) * 0.35, Math.sin(angle) * radius);
+		display.pivot = display.pivot.add(target.subtract(display.pivot).scale(0.12));
+		display.followScale = 0.22f;
+		display.billboard = true;
+		display.updateGeometry();
+		return true;
+	}
+
+	@Unique
+	/* An arrow hitting a window closes the application behind it */
+	private void extrasTickBowCloses() {
+		if(!ExtrasOptions.bowClosesWindows) return;
+		Minecraft minecraft = Minecraft.getInstance();
+		if(minecraft.level == null || minecraft.player == null || bridge == null || !bridge.isActive()) return;
+		AABB area = new AABB(minecraft.player.position(), minecraft.player.position()).inflate(64.0);
+		for(AbstractArrow arrow : minecraft.level.getEntitiesOfClass(AbstractArrow.class, area)) {
+			if(arrow.isRemoved() || !arrow.isAlive()) continue;
+			for(WindowDisplay display : new ArrayList<>(displays)) {
+				if(!(display.window instanceof WLCToplevel toplevel)) continue;
+				if(extrasArrowHitsWindow(display, arrow.position())) {
+					extrasSelf().killToplevel(toplevel);
+					arrow.discard();
+					break;
+				}
+			}
+		}
+	}
+
+	@Unique
+	private static boolean extrasArrowHitsWindow(WindowDisplay display, Vec3 pos) {
+		try {
+			if(!display.isValid()) return false;
+			Vec3 rel = pos.subtract(display.origin());
+			double width = Math.max(1, display.pixelWidth());
+			double height = Math.max(1, display.pixelHeight());
+			double u = rel.dot(display.localX()) / width;
+			double v = rel.dot(display.localY()) / height;
+			double w = Math.abs(rel.dot(display.normal()));
+			return u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0 && w <= 0.6;
+		}
+		catch(Throwable ignored) {
+			return false;
+		}
+	}
+
 }
