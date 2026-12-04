@@ -1,21 +1,21 @@
-# Как внести вклад в WaylandCraft Extras
+# Contributing to WaylandCraft Extras
 
-Спасибо за интерес к проекту! Дополнение распространяется по **GNU GPL v3**, и любые принятые изменения попадают под эту же лицензию.
+Thanks for your interest in the project! The add-on is distributed under the **GNU GPL v3**, and any accepted change falls under the same license.
 
-- Репозиторий: https://github.com/vilka-mp3/waylandcraft-extras
-- Ошибки и идеи: https://github.com/vilka-mp3/waylandcraft-extras/issues
-- Оригинальный WaylandCraft: https://github.com/EVV1E/waylandcraft
+- Repository: https://github.com/vilka-mp3/waylandcraft-extras
+- Bugs and ideas: https://github.com/vilka-mp3/waylandcraft-extras/issues
+- Original WaylandCraft: https://github.com/EVV1E/waylandcraft
 
-## Перед началом
+## Before you start
 
-- Проверьте, нет ли уже открытого issue/PR по вашей теме.
-- Для крупных изменений сначала создайте issue и опишите идею — так мы договоримся об архитектуре до написания кода.
-- Дополнение завязано на **WaylandCraft 2.1.0** и его миксины. Если вы обновляете целевую версию базового мода, приложите отдельный PR с пояснением, что именно поменялось в API.
+- Check whether an issue or pull request for your topic is already open.
+- For larger changes, open an issue first and describe the idea, so the design is agreed before you write code.
+- The add-on targets **WaylandCraft 2.1.0** and its mixins. If you update the targeted base-mod version, send a separate PR explaining what changed in the API.
 
-## Fork, ветка, сборка
+## Fork, branch, build
 
-1. Сделайте fork репозитория на GitHub.
-2. Склонируйте свой fork и создайте ветку:
+1. Fork the repository on GitHub.
+2. Clone your fork and create a branch:
 
    ```sh
    git clone git@github.com:<USER>/waylandcraft-extras.git
@@ -23,7 +23,7 @@
    git checkout -b feature/my-change
    ```
 
-3. Для сборки нужны **JDK 25** и исходники форка WaylandCraft рядом с проектом:
+3. Building needs **JDK 25** and the sources of the WaylandCraft fork next to the project:
 
    ```sh
    cd ../waylandcraft-kill
@@ -33,50 +33,50 @@
    ./gradlew build
    ```
 
-   Готовый jar — `build/libs/waylandcraft-extras-0.4.0.jar`. Если форк лежит в другом месте, передайте путь: `./gradlew build -Pwc_fork_dir=/путь/к/форку`.
+   The jar ends up in `build/libs/waylandcraft-extras-0.4.0.jar`. If the fork lives elsewhere, pass the path: `./gradlew build -Pwc_fork_dir=/path/to/fork`.
 
-4. Стиль кода — как в существующих файлах (табы, отступы, комментарии по делу). Не переформатируйте файлы, которые не меняете по сути: такие diff'ы тяжело проверять.
+4. Follow the existing code style (tabs, indentation, meaningful comments). Do not reformat files you are not changing — such diffs are hard to review.
 
-## Тестирование в игре
+## Testing in game
 
-Одной успешной компиляции недостаточно — проверьте изменение в игре:
+A successful compile is not enough — verify the change in game:
 
-1. Соберите jar и положите в `mods/` чистого профиля Fabric 26.1.2:
-   - `waylandcraft-2.1.0.jar` (базовый мод);
+1. Build the jar and put it into the `mods/` folder of a clean Fabric 26.1.2 profile:
+   - `waylandcraft-2.1.0.jar` (base mod);
    - `waylandcraft-extras-0.4.0.jar`;
    - Fabric API.
-2. Запустите игру с Java 25 на Linux x86_64 с Wayland-сессией.
-3. Проверьте затронутые функции и их сочетания: раскладки при переключении вида камеры, следование (**R**), перетаскивание (**M**), менеджер окон (**B**), лаунчер (**V**), буфер обмена.
-4. Приложите к PR краткое описание проверки: что тестировали, какие приложения/сценарии, версия базового мода и ОС.
-5. Если в игре есть ошибки — приложите `logs/latest.log` (или relevant crash report) и шаги воспроизведения.
+2. Launch the game with Java 25 on Linux x86_64 with a Wayland session.
+3. Check the affected features and their combinations: layouts when switching the camera view, follow mode (**R**), dragging (**M**), window manager (**B**), app launcher (**V**), clipboard.
+4. Add a short test description to the PR: what was tested, which applications/scenarios, the base-mod version and the OS.
+5. If something fails in game, attach `logs/latest.log` (or the relevant crash report) and reproduction steps.
 
-## Правила для pull request
+## Pull request rules
 
-- **Один PR — одна логическая правка.** Не смешивайте рефакторинг, новые функции и исправления.
-- **Не коммитьте jar-файлы и артефакты сборки.** Нативная библиотека `src/main/resources/libwaylandcraft-extras-linux-x86_64.so` — осознанно поставляемый артефакт, она должна быть в репозитории. Каталоги `build/`, `.gradle/`, `run/`, `build/wc-api/` не коммитятся.
-- **Не коммитьте токены, ключи и пароли.** Проверьте `git status` и diff перед push.
-- **Соблюдайте GPLv3:** не добавляйте код с несовместимой лицензией, сохраняйте уведомления об авторстве WaylandCraft (© EVV1E) и этого проекта.
-- **Миксины** должны быть совместимы с WaylandCraft 2.1.0. Указывайте в PR, какие классы/методы базового мода затрагиваются и как проверялась совместимость.
-- **Локализация:** новые строки интерфейса добавляйте и в `assets/waylandcraft/lang/en_us.json`, и в `ru_ru.json`.
-- **Документация:** если меняется поведение, клавиши или требования — обновите `README.md` и при необходимости `docs/`.
-- **Соберите проект перед push** (`./gradlew build`) и убедитесь, что нет новых предупреждений/ошибок компиляции.
-- Для PR используйте осмысленные сообщения коммитов (например, `Fix follow freeze while dragging`), без «fix», «update» и «wip» в качестве единственного описания.
+- **One PR — one logical change.** Do not mix refactoring, new features and fixes.
+- **Do not commit jar files or build artifacts.** The native library `src/main/resources/libwaylandcraft-extras-linux-x86_64.so` is a deliberately shipped artifact and must stay in the repository. `build/`, `.gradle/`, `run/`, `build/wc-api/` are not committed.
+- **Do not commit tokens, keys or passwords.** Check `git status` and the diff before pushing.
+- **Respect GPLv3:** do not add code under an incompatible license, keep the WaylandCraft copyright notices (© EVV1E) and the notices of this project.
+- **Mixins** must stay compatible with WaylandCraft 2.1.0. In the PR, list the base-mod classes/methods you touch and how compatibility was verified.
+- **Localisation:** add new interface strings both to `assets/waylandcraft/lang/en_us.json` and `ru_ru.json`.
+- **Documentation:** if behaviour, keybinds or requirements change, update `README.md` and, when needed, `docs/`.
+- **Build before pushing** (`./gradlew build`) and make sure there are no new compilation warnings or errors.
+- Use meaningful commit messages (for example `Fix follow freeze while dragging`), not just “fix”, “update” or “wip”.
 
-## Чек-лист перед PR
+## Checklist before a PR
 
-- [ ] Ветка создана от актуального `main`, в ней одна логическая правка.
-- [ ] `./gradlew build` проходит без новых ошибок компиляции.
-- [ ] Изменение проверено в игре на Linux + Wayland, к PR приложено описание проверки.
-- [ ] Новые строки интерфейса добавлены и в `en_us.json`, и в `ru_ru.json`.
-- [ ] В `git status`/diff нет jar-файлов, секретов, токенов и чужих файлов.
-- [ ] Сохранены уведомления об авторстве WaylandCraft (© EVV1E) и лицензия GPLv3.
+- [ ] The branch is created from the current `main` and contains one logical change.
+- [ ] `./gradlew build` passes without new compilation errors.
+- [ ] The change was verified in game on Linux + Wayland, and the PR describes the test.
+- [ ] New interface strings are added to both `en_us.json` and `ru_ru.json`.
+- [ ] `git status`/diff contains no jar files, secrets, tokens or foreign files.
+- [ ] The WaylandCraft credits (© EVV1E) and the GPLv3 license are preserved.
 
-## Сообщения об ошибках
+## Reporting bugs
 
-В issue укажите:
+In the issue please include:
 
-- версию дополнения и базового мода;
-- версию Minecraft, Fabric Loader, Fabric API и Java;
-- дистрибутив Linux и версию Wayland-композитора (GNOME/KDE/Hyprland/…);
-- шаги воспроизведения и ожидаемое поведение;
-- `logs/latest.log` и, если есть, crash report.
+- the add-on and base-mod versions;
+- the Minecraft, Fabric Loader, Fabric API and Java versions;
+- the Linux distribution and the Wayland compositor (GNOME/KDE/Hyprland/…);
+- reproduction steps and the expected behaviour;
+- `logs/latest.log` and, if available, the crash report.

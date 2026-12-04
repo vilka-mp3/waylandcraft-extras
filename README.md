@@ -106,81 +106,15 @@ The native library (`src/main/resources/libwaylandcraft-extras-linux-x86_64.so`)
 
 Release assets (jar + sources jar + source zip) are assembled by `./scripts/release.sh` into `dist/`.
 
-## Как внести вклад
+## Contributing
 
-Полная инструкция — в **[CONTRIBUTING.md](CONTRIBUTING.md)** (полностью на русском). Коротко:
+See **[CONTRIBUTING.md](CONTRIBUTING.md)** for the full guide. In short:
 
-1. Сделай fork и отдельную ветку под одну правку.
-2. Собери проект: JDK 25 и форк WaylandCraft в `../waylandcraft-kill` (или `-Pwc_fork_dir=...`), затем `./gradlew build`.
-3. Проверь изменение в игре (Linux + Wayland) и приложи к PR версии Minecraft/Fabric/базового мода и `logs/latest.log`, если что-то падает.
-4. Один PR — одна логическая правка. Без jar-файлов, секретов и токенов. Лицензия GPLv3 и упоминание WaylandCraft (© EVV1E) сохраняются.
+1. Fork the repository and create a branch for a single logical change.
+2. Build with JDK 25 and a compiled WaylandCraft fork in `../waylandcraft-kill` (or `-Pwc_fork_dir=...`), then run `./gradlew build`.
+3. Test the change in game on Linux + Wayland and include the Minecraft/Fabric/base-mod versions and `logs/latest.log` in the pull request.
+4. One PR — one change. No jar files, secrets or tokens. Keep the GPLv3 license and the WaylandCraft credits (© EVV1E).
 
 ## License and credits
 
 Distributed under the **GNU GPL v3** (see [LICENSE](LICENSE)), like the base WaylandCraft (© EVV1E). This is a derivative work of [WaylandCraft](https://github.com/EVV1E/waylandcraft): keep the license, the copyright notices and make the source available when distributing. Add-on author: vilka. Base mod author and original project: EVV1E.
-
----
-
-<details>
-<summary><b>🇷🇺 Гайд на русском (развернуть)</b></summary>
-
-## Что это
-
-**WaylandCraft Extras** — клиентское дополнение к [WaylandCraft](https://github.com/EVV1E/waylandcraft): настоящие окна приложений внутри Minecraft, но с удобным управлением.
-
-## Установка
-
-1. Minecraft **26.1.2** + Fabric Loader **0.20.1** + Fabric API.
-2. Скачай базовый мод **WaylandCraft 2.1.0** из [оригинального репозитория](https://github.com/EVV1E/waylandcraft).
-3. В папку `mods/` положи:
-   - `waylandcraft-2.1.0.jar` — базовый мод;
-   - `waylandcraft-extras-0.4.0.jar` — это дополнение;
-   - `fabric-api-...jar`.
-4. Запускай игру на **Java 25**.
-
-Мод по умолчанию **на английском**. Русский включается в настройках: **General → Russian language**, затем переоткрой настройки. Базовый мод при этом следует обычной настройке языка Minecraft.
-
-## Управление
-
-| Клавиша | Действие |
-| --- | --- |
-| **B** | менеджер окон |
-| **V** | лаунчер приложений |
-| **G** | захват клавиатуры |
-| **ALT+Q** | жёсткий захват (ESC уходит в окно приложения) |
-| **X** (держать) | взять и перетаскивать окно |
-| **R** | вкл/выкл следование за игроком |
-| **M** | редактор перемещения окон от 3-го лица |
-
-Все клавиши переназначаются в *Настройки → Управление → Waylandcraft*.
-
-## Как это работает
-
-- **Раскладки по камерам.** Позиция и размер окон запоминаются отдельно для 1-го лица, вида спереди («2-е лицо») и 3-го лица. Закрытое окно забывает свой размер и место.
-- **Переноска (X).** Взял окно — оно стоит на месте, пока ты не двинешься. Дальше плавно летит за камерой: колесо — размер, **Ctrl+колесо** — дистанция (с анимацией), **Alt+колесо** — размер окна под прицелом.
-- **Редактор (M).** В 3-м лице таскай окна мышью, тяни за край — размер, колесо — размер, **Ctrl+колесо** — дистанция. Внизу HUD показывает размер и дистанцию.
-- **Следование (R).** Окно плавно летит рядом с игроком; настройки — сторона, дистанция, прижатие к краю экрана.
-- **Менеджер окон (B).** Кнопки **Убить** (завершить приложение), **Ко мне** (повернуть к игроку), справка, скрытие/закрепление, выдача окна предметом.
-- **Лаунчер (V).** Все / Недавние / Избранные, поиск, категории, звёздочка для избранного.
-- **Тултипы.** Наведись на предмет-окно в инвентаре: имя приложения, **ЦП / ОЗУ / ГП**, заголовок окна (вкладка браузера, канал Discord), две цветные плашки палитры иконки.
-- **Настройки вкладками:** Общие, 1-е лицо, 3-е лицо, Fun.
-- **Fun:** стрелы закрывают приложения; трейсеры (лента за движущимися окнами); цвета приложения для мода Inventory Particles; орбита иконок в виде спереди — приложения превращаются в иконки и крутятся вокруг игрока.
-
-## Сборка из исходников
-
-Нужны JDK 25 и скомпилированный форк WaylandCraft в соседней папке:
-
-```sh
-cd ../waylandcraft-kill && ./gradlew compileJava
-cd ../waylandcraft-extras && ./gradlew build
-```
-
-Готовый jar: `build/libs/waylandcraft-extras-0.4.0.jar`. Mod Menu подключается опционально (`-Pmodmenu_jar=...`). Нативная библиотека уже лежит в jar.
-
-Релизные файлы собираются скриптом `./scripts/release.sh` в папку `dist/`.
-
-## Лицензия
-
-**GNU GPL v3** (см. [LICENSE](LICENSE)) — как и у базового WaylandCraft (© EVV1E). При распространении сохраняй лицензию, копирайты и доступность исходников. Автор дополнения — vilka; оригинальный проект и базовый мод — EVV1E.
-
-</details>
