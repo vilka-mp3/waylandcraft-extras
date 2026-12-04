@@ -358,15 +358,20 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		float iconSize = (float) Math.clamp(ExtrasOptions.orbitIconSize, 20, 400) / 100.0f;
 		Vec3 orbitCenter = orbit ? extrasOrbitCenter() : null;
 		long now = System.currentTimeMillis();
+		// Only the windows that follow the player (toggled with R) take part in the
+		// orbit; every other window stays a normal window in the front view.
+		java.util.List<WindowDisplay> orbitDisplays = orbit ? extrasOrbitDisplays() : null;
+		int orbitCount = orbitDisplays == null ? 0 : orbitDisplays.size();
 		for(WindowDisplay display : displays) {
-			if(!orbit) {
+			int orbitIndex = orbitDisplays == null ? -1 : orbitDisplays.indexOf(display);
+			if(orbitIndex < 0) {
 				display.render(ctx);
 				continue;
 			}
 			net.minecraft.resources.Identifier icon = extrasIconFor(display);
 			if(icon != null) {
-				Vec3 iconPos = extrasOrbitPosition(display, orbitCenter, now);
-				ExtrasIconRenderer.renderIcon(ctx, icon, iconPos, iconSize, extrasOrbitTint(display, now));
+				Vec3 iconPos = extrasOrbitPosition(display, orbitCenter, now, orbitIndex, orbitCount);
+				ExtrasIconRenderer.renderIcon(ctx, icon, iconPos, iconSize, extrasOrbitTint(display, orbitIndex));
 			}
 			else {
 				display.render(ctx);
@@ -378,13 +383,12 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		WindowDisplay hovered = hoveredDisplay != null ? hoveredDisplay.target : null;
 		WindowDisplay captured = pointerCapture != null ? pointerCapture.display : null;
 		
-		if(!orbit) {
-			for(WindowDisplay display : displays) {
-				if(!(display.window instanceof WLCToplevel toplevel)) continue;
-				if(toplevel != active && display != hovered && display != captured) continue;
-				
-				display.renderOutline(ctx, 0xFFFFFFFF, 1.0f);
-			}
+		for(WindowDisplay display : displays) {
+			if(orbit && display.following) continue;
+			if(!(display.window instanceof WLCToplevel toplevel)) continue;
+			if(toplevel != active && display != hovered && display != captured) continue;
+			
+			display.renderOutline(ctx, 0xFFFFFFFF, 1.0f);
 		}
 		
 		extrasRenderTracers(ctx);
@@ -1774,6 +1778,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	@Unique
 	private void extrasRecordTracer(WindowDisplay display) {
 		if(!ExtrasOptions.windowTracers) return;
+		if(display.following && extrasOrbitActive()) return;
 		java.util.ArrayDeque<Vec3> history = extrasTracers.computeIfAbsent(display, d -> new java.util.ArrayDeque<>());
 		Vec3 last = history.peekLast();
 		if(last == null || last.distanceToSqr(display.pivot) > 4.0E-4) {
@@ -1790,6 +1795,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		poseStack.pushPose();
 		poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
 		for(java.util.Map.Entry<WindowDisplay, java.util.ArrayDeque<Vec3>> entry : extrasTracers.entrySet()) {
+			if(entry.getKey().following && extrasOrbitActive()) continue;
 			java.util.ArrayDeque<Vec3> history = entry.getValue();
 			if(history.size() < 2) continue;
 			Vec3[] points = history.toArray(new Vec3[0]);
@@ -1868,6 +1874,16 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	private static java.util.Map<String, java.util.List<Integer>> extrasOrbitPalettes = new java.util.HashMap<>();
 
 	@Unique
+	/* Windows that take part in the orbit: only the ones followed with R */
+	private java.util.List<WindowDisplay> extrasOrbitDisplays() {
+		java.util.List<WindowDisplay> followed = new java.util.ArrayList<>();
+		for(WindowDisplay display : displays) {
+			if(display.following) followed.add(display);
+		}
+		return followed;
+	}
+
+	@Unique
 	private static Vec3 extrasOrbitCenter() {
 		Minecraft minecraft = Minecraft.getInstance();
 		return minecraft.player == null ? Vec3.ZERO : minecraft.player.position().add(0, 1.5, 0);
@@ -1878,9 +1894,9 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	 * patterns are supported; icons ease towards their target so the motion stays
 	 * smooth even at a low frame rate.
 	 */
-	private Vec3 extrasOrbitPosition(WindowDisplay display, Vec3 center, long now) {
-		int count = Math.max(1, displays.size());
-		int index = Math.max(0, displays.indexOf(display));
+	private Vec3 extrasOrbitPosition(WindowDisplay display, Vec3 center, long now, int orbitIndex, int orbitCount) {
+		int count = Math.max(1, orbitCount);
+		int index = Math.max(0, orbitIndex);
 		double time = now / 1400.0;
 		int pattern = Math.clamp(ExtrasOptions.orbitPattern, 1, 4);
 		Vec3 target;
@@ -1928,10 +1944,10 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	/* Tint of an orbit icon: 0 keeps the natural application icon, the other
 	 * palettes colour them by position.
 	 */
-	private static int extrasOrbitTint(WindowDisplay display, long now) {
+	private static int extrasOrbitTint(WindowDisplay display, int orbitIndex) {
 		int palette = Math.clamp(ExtrasOptions.orbitPalette, 0, 5);
 		if(palette == 0) return 0xFFFFFFFF;
-		int index = Math.max(0, WaylandCraft.instance.displays.indexOf(display));
+		int index = Math.max(0, orbitIndex);
 		java.util.List<Integer> colors = extrasOrbitPalette(palette);
 		return colors.get(index % colors.size());
 	}
