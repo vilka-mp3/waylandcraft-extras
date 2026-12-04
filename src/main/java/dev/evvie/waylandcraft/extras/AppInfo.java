@@ -282,8 +282,8 @@ public final class AppInfo {
 		long ram = pid > 0 ? ramMb(pid) : -1;
 		double gpu = gpuLoad();
 
+		// The item name already shows the application name, so it is not repeated here
 		String name = appName(appId);
-		lines.add(Component.literal(name).withStyle(ChatFormatting.WHITE));
 
 		StringBuilder stats = new StringBuilder();
 		stats.append("CPU ").append(cpu >= 0 ? cpu + "%" : "n/a");

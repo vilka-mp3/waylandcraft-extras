@@ -264,6 +264,10 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		WaylandCraftCommon.LOGGER.info("Initializing WaylandCraft");
 		
 		instance = extrasSelf();
+		WaylandCraftCommon.LOGGER.info("Extras state on init: distanceTargets=" + (extrasDistanceTargets != null)
+				+ ", zoomTargets=" + (extrasZoomTargets != null) + ", tracers=" + (extrasTracers != null)
+				+ ", orbit=" + (extrasOrbitPositions != null));
+		extrasEnsureState();
 		
 		keyOpenScreen = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.windowManager", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, KEYBIND_CATEGORY));
 		keyOpenAppLauncher = KeyMappingHelper.registerKeyMapping(new KeyMapping("waylandcraft.key.appLauncher", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, KEYBIND_CATEGORY));
@@ -315,6 +319,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	 * Called after game render in Minecraft::runTick
 	 */
 	public void update() {
+		extrasEnsureState();
 		if(fallbackMode) return;
 		
 		if(bridge == null) {
@@ -337,6 +342,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 
 	@Overwrite
 	public void renderWorld(LevelRenderContext ctx) {
+		extrasEnsureState();
 		if(bridge == null) return;
 		
 		// Second-person orbit replaces real windows with their inventory-style icons.
@@ -387,6 +393,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	@Overwrite
 	// called in the pick() method of MinecraftMixin
 	public void updatePointer() {
+		extrasEnsureState();
 		if(bridge == null) return;
 		
 		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
@@ -418,6 +425,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 
 	@Overwrite
 	public void updateWorld(LevelExtractionContext ctx) {
+		extrasEnsureState();
 		for(WLCPopup popup : bridge.getMappedPopups()) {
 			WLCAbstractWindow root = popup;
 			while((root = ((WLCPopup) root).getParent()) instanceof WLCPopup);
@@ -504,6 +512,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 
 	@Overwrite
 	public void onClientTick(Minecraft minecraft) {
+		extrasEnsureState();
 		ExtrasOptions.refresh();
 		extrasTickCameraLayout();
 		extrasTickBowCloses();
@@ -863,7 +872,9 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 
 		double firstZoom = first[3];
 		double firstScale = first.length >= 5 ? first[4] : 1.0;
-		for(String key : EXTRA_LAYOUT_PROFILES) {
+		String[] layoutProfiles = EXTRA_LAYOUT_PROFILES;
+		if(layoutProfiles == null) layoutProfiles = new String[] { "1", "2", "3" };
+		for(String key : layoutProfiles) {
 			if(!profiles.has(key) || !profiles.get(key).isJsonArray()) continue;
 			com.google.gson.JsonArray array = profiles.getAsJsonArray(key).deepCopy();
 			while(array.size() < 5) array.add(1.0);
@@ -1552,6 +1563,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	 * Returns true when the mouse scroll action has been consumed
 	 */
 	public boolean onScroll(long windowHandle, double scrollX, double scrollY) {
+		extrasEnsureState();
 		if(bridge == null || !bridge.isActive()) return false;
 		
 		boolean ctrlDown = InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), GLFW.GLFW_KEY_LEFT_CONTROL)
@@ -1689,10 +1701,21 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	}
 
 	@Unique
-	private final java.util.Map<WindowDisplay, Vec3> extrasDistanceTargets = new java.util.IdentityHashMap<>();
+	private java.util.Map<WindowDisplay, Vec3> extrasDistanceTargets = new java.util.IdentityHashMap<>();
 
 	@Unique
-	private final java.util.Map<WindowDisplay, Float> extrasZoomTargets = new java.util.IdentityHashMap<>();
+	private java.util.Map<WindowDisplay, Float> extrasZoomTargets = new java.util.IdentityHashMap<>();
+
+	@Unique
+	/* The per-window animation state must never be null, even if a mixin
+	 * initialiser was not applied for some reason, so it is created on demand.
+	 */
+	private void extrasEnsureState() {
+		if(extrasDistanceTargets == null) extrasDistanceTargets = new java.util.IdentityHashMap<>();
+		if(extrasZoomTargets == null) extrasZoomTargets = new java.util.IdentityHashMap<>();
+		if(extrasTracers == null) extrasTracers = new java.util.IdentityHashMap<>();
+		if(extrasOrbitPositions == null) extrasOrbitPositions = new java.util.IdentityHashMap<>();
+	}
 
 	@Unique
 	/* Smoothly resizes a window towards the size the player scrolled to */
@@ -1726,7 +1749,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	}
 
 	@Unique
-	private final java.util.Map<WindowDisplay, java.util.ArrayDeque<Vec3>> extrasTracers = new java.util.IdentityHashMap<>();
+	private java.util.Map<WindowDisplay, java.util.ArrayDeque<Vec3>> extrasTracers = new java.util.IdentityHashMap<>();
 
 	@Unique
 	/* Smoothly slides a window towards the distance the player scrolled to */
@@ -1794,10 +1817,10 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	}
 
 	@Unique
-	private static final java.util.Map<String, net.minecraft.resources.Identifier> extrasIconCache = new java.util.HashMap<>();
+	private static java.util.Map<String, net.minecraft.resources.Identifier> extrasIconCache = new java.util.HashMap<>();
 
 	@Unique
-	private static final java.util.Set<String> extrasIconMissing = new java.util.HashSet<>();
+	private static java.util.Set<String> extrasIconMissing = new java.util.HashSet<>();
 
 	@Unique
 	/* Icon texture of a window, resolved once per application. Looking it up every
@@ -1808,6 +1831,8 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		try {
 			String appId = extrasAppId(display);
 			if(appId == null) return null;
+			if(extrasIconCache == null) extrasIconCache = new java.util.HashMap<>();
+			if(extrasIconMissing == null) extrasIconMissing = new java.util.HashSet<>();
 			net.minecraft.resources.Identifier cached = extrasIconCache.get(appId);
 			if(cached != null) return cached;
 			if(extrasIconMissing.contains(appId)) return null;
@@ -1834,13 +1859,13 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	/* Positions of the orbit icons. Kept apart from the window placement on purpose:
 	 * the orbit is a pure decoration, the windows themselves never move for it.
 	 */
-	private final java.util.Map<WindowDisplay, Vec3> extrasOrbitPositions = new java.util.IdentityHashMap<>();
+	private java.util.Map<WindowDisplay, Vec3> extrasOrbitPositions = new java.util.IdentityHashMap<>();
 
 	@Unique
 	private boolean extrasOrbitWasActive = false;
 
 	@Unique
-	private static final java.util.Map<String, java.util.List<Integer>> extrasOrbitPalettes = new java.util.HashMap<>();
+	private static java.util.Map<String, java.util.List<Integer>> extrasOrbitPalettes = new java.util.HashMap<>();
 
 	@Unique
 	private static Vec3 extrasOrbitCenter() {
@@ -1914,6 +1939,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	@Unique
 	private static java.util.List<Integer> extrasOrbitPalette(int palette) {
 		String key = "palette" + palette;
+		if(extrasOrbitPalettes == null) extrasOrbitPalettes = new java.util.HashMap<>();
 		java.util.List<Integer> cached = extrasOrbitPalettes.get(key);
 		if(cached != null) return cached;
 		java.util.List<Integer> colors = new java.util.ArrayList<>();
