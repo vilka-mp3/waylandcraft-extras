@@ -773,6 +773,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 			
 			Vec3 delta = display.pivot.subtract(playerPos);
 			display.followManualOffset = new Vec3(delta.dot(rightBody), delta.y, delta.dot(forwardBody));
+			if(display.following) display.refreshFollowAnchorFromCurrent();
 		}
 	}
 
@@ -862,17 +863,23 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		}
 
 		double target = Math.clamp(display.anchorDistance + step, 0.5d, 20.0d);
-		if(display.following && display.followManualOffset != null) {
-			// Followed windows are moved by the follow spring, so shift the manual offset
-			display.followManualOffset = display.followManualOffset.add(0, 0, step);
-		}
-		else {
-			Vec3 dir = display.pivot.subtract(playerPos);
-			if(dir.lengthSqr() < 1.0E-4) dir = new Vec3(0, 0, 1);
-			display.pivot = playerPos.add(dir.normalize().scale(target));
-			display.updateGeometry();
-		}
+		Vec3 dir = display.pivot.subtract(playerPos);
+		if(dir.lengthSqr() < 1.0E-4) dir = new Vec3(0, 0, 1);
+		display.pivot = playerPos.add(dir.normalize().scale(target));
+		display.updateGeometry();
 		display.anchorDistance = target;
+
+		if(display.following) {
+			// Followed windows are pulled back by the follow spring, so move its anchor
+			// together with the window. First person follows followOffsetWorld, third
+			// person follows followManualOffset, so both are refreshed here.
+			display.refreshFollowAnchorFromCurrent();
+			Vec3 delta = display.pivot.subtract(Minecraft.getInstance().player.position());
+			double yaw = Math.toRadians(Minecraft.getInstance().player.getYRot());
+			Vec3 rightBody = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
+			Vec3 forwardBody = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
+			display.followManualOffset = new Vec3(delta.dot(rightBody), delta.y, delta.dot(forwardBody));
+		}
 		return step >= 0 ? 1 : -1;
 	}
 
@@ -967,8 +974,16 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 			return;
 		}
 		
-		// Layouts are saved when the user actually moves or resizes a window, so a
-		// camera mode switch only loads the stored layout of the new mode.
+		// Remember exactly how the windows look in the camera mode we are leaving, so
+		// coming back restores that view instead of an old saved spot.
+		String oldProfile = extrasLayoutProfile(extrasLastCameraType);
+		for(WindowDisplay display : displays) {
+			String appId = extrasAppId(display);
+			if(appId != null) {
+				saveCurrentPlacementFor(oldProfile, display);
+			}
+		}
+		
 		// If the new mode has no layout for a window yet, remember the current one,
 		// otherwise the window would inherit the size of the other camera mode.
 		String newProfile = extrasLayoutProfile(type);
