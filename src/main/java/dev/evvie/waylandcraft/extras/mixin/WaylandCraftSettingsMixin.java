@@ -55,6 +55,15 @@ public abstract class WaylandCraftSettingsMixin {
 	boolean orbitIcons = false;
 
 	@Unique
+	int orbitIconSize = 90;
+
+	@Unique
+	int orbitPattern = 1;
+
+	@Unique
+	int orbitPalette = 0;
+
+	@Unique
 	boolean appParticleColors = true;
 
 	@Unique

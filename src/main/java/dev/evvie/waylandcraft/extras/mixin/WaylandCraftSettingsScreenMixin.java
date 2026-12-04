@@ -163,6 +163,12 @@ public abstract class WaylandCraftSettingsScreenMixin extends Screen {
 				tr("Use app colours for Inventory Particles", "Цвета приложения для Inventory Particles"));
 		extrasBool(content, "orbitIcons",
 				tr("Orbit icons in front view (2nd person)", "Иконки по орбите в виде спереди (2-е лицо)"));
+		extrasInt(content, "orbitIconSize",
+				tr("Orbit icon size (%)", "Размер иконок в орбите (%)"));
+		extrasInt(content, "orbitPattern",
+				tr("Orbit pattern: 1 ring, 2 spiral, 3 grid, 4 sphere", "Узор орбиты: 1 кольцо, 2 спираль, 3 сетка, 4 сфера"));
+		extrasInt(content, "orbitPalette",
+				tr("Orbit palette: 0 natural, 1 rainbow, 2 ocean, 3 sunset, 4 forest, 5 mono", "Палитра орбиты: 0 обычные, 1 радуга, 2 океан, 3 закат, 4 лес, 5 моно"));
 	}
 
 	@Overwrite

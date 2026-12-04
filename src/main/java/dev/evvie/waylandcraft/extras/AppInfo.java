@@ -282,30 +282,25 @@ public final class AppInfo {
 		long ram = pid > 0 ? ramMb(pid) : -1;
 		double gpu = gpuLoad();
 
-		lines.add(Component.literal(ExtrasLang.tr("Application: ", "Приложение: ") + appName(appId)).withStyle(ChatFormatting.GRAY));
+		String name = appName(appId);
+		lines.add(Component.literal(name).withStyle(ChatFormatting.WHITE));
 
 		StringBuilder stats = new StringBuilder();
-		stats.append("CPU: ").append(cpu >= 0 ? cpu + "%" : "n/a");
-		stats.append("  ").append(ExtrasLang.tr("RAM: ", "ОЗУ: ")).append(ram >= 0 ? ram + " MB" : "n/a");
-		stats.append("  GPU: ").append(gpu >= 0 ? Math.round(gpu) + "%" : "n/a");
+		stats.append("CPU ").append(cpu >= 0 ? cpu + "%" : "n/a");
+		stats.append(" \u00b7 ").append(ExtrasLang.tr("RAM ", "ОЗУ ")).append(ram >= 0 ? ram + " MB" : "n/a");
+		stats.append(" \u00b7 GPU ").append(gpu >= 0 ? Math.round(gpu) + "%" : "n/a");
 		lines.add(Component.literal(stats.toString()).withStyle(ChatFormatting.DARK_GRAY));
 
 		String title = title(toplevel);
-		if(!title.isEmpty() && !title.equalsIgnoreCase(appName(appId))) {
-			String shortened = title.length() > 64 ? title.substring(0, 61) + "..." : title;
+		if(!title.isEmpty() && !title.equalsIgnoreCase(name)) {
+			String shortened = title.length() > 48 ? title.substring(0, 45) + "..." : title;
 			lines.add(Component.literal(shortened).withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
 		}
 
 		int[] colors = colorsFor(appId);
-		if(colors != null) {
-			Component swatch = Component.literal("\u2588\u2588").withStyle(style -> style.withColor(colors[0] & 0xFFFFFF))
-					.append(Component.literal("\u2588\u2588").withStyle(style -> style.withColor(colors[1] & 0xFFFFFF)))
-					.append(Component.literal("  " + ExtrasLang.tr("app colours", "цвета приложения")).withStyle(ChatFormatting.DARK_GRAY));
-			lines.add(swatch);
-		}
-
-		if(toplevel instanceof WLCToplevel) {
-			lines.add(Component.literal(ExtrasLang.tr("Window • WaylandCraft Extras", "Окно • WaylandCraft Extras")).withStyle(ChatFormatting.DARK_GRAY));
+		if(colors != null && colors.length >= 2) {
+			lines.add(Component.literal("\u2588\u2588").withStyle(style -> style.withColor(colors[0] & 0xFFFFFF))
+					.append(Component.literal("\u2588\u2588").withStyle(style -> style.withColor(colors[1] & 0xFFFFFF))));
 		}
 	}
 }

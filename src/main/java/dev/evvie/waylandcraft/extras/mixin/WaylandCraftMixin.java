@@ -290,6 +290,14 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		ItemTooltipCallback.EVENT.register(extrasSelf()::addWindowItemTooltip);
 		ItemTooltipCallback.EVENT.register((stack, tooltipContext, flag, lines) -> {
 			try {
+				// The base mod prints the raw window handle and owner UUID on window
+				// items; the add-on replaces them with a compact summary.
+				if(WaylandCraft.getToplevel(stack) != null) {
+					lines.removeIf(line -> {
+						String text = line.getString();
+						return text.startsWith("Handle 0x") || text.startsWith("Owner ");
+					});
+				}
 				if(ExtrasOptions.appTooltips) AppInfo.appendTooltip(stack, lines);
 			}
 			catch(Throwable ignored) {}
@@ -331,8 +339,19 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	public void renderWorld(LevelRenderContext ctx) {
 		if(bridge == null) return;
 		
-		// Second-person orbit replaces real windows with their inventory-style icons
+		// Second-person orbit replaces real windows with their inventory-style icons.
+		// The icons live in their own memory: the real window placement is never moved
+		// while the orbit is shown, so leaving it returns the windows exactly where
+		// they were and the orbit cannot leak into the saved camera layouts.
 		boolean orbit = extrasOrbitActive();
+		if(orbit != extrasOrbitWasActive) {
+			extrasOrbitWasActive = orbit;
+			extrasOrbitPositions.clear();
+			extrasTracers.clear();
+		}
+		float iconSize = (float) Math.clamp(ExtrasOptions.orbitIconSize, 20, 400) / 100.0f;
+		Vec3 orbitCenter = orbit ? extrasOrbitCenter() : null;
+		long now = System.currentTimeMillis();
 		for(WindowDisplay display : displays) {
 			if(!orbit) {
 				display.render(ctx);
@@ -340,7 +359,8 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 			}
 			net.minecraft.resources.Identifier icon = extrasIconFor(display);
 			if(icon != null) {
-				ExtrasIconRenderer.renderIcon(ctx, icon, display.pivot, 0.9f);
+				Vec3 iconPos = extrasOrbitPosition(display, orbitCenter, now);
+				ExtrasIconRenderer.renderIcon(ctx, icon, iconPos, iconSize, extrasOrbitTint(display, now));
 			}
 			else {
 				display.render(ctx);
@@ -429,7 +449,9 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 			}
 			catch(RuntimeException ignored) {}
 			extrasDistanceTargets.remove(display);
+			extrasZoomTargets.remove(display);
 			extrasTracers.remove(display);
+			extrasOrbitPositions.remove(display);
 			if(!alive) {
 				String closedAppId = extrasAppId(display);
 				if(closedAppId != null) extrasForgetLayout(closedAppId);
@@ -454,8 +476,8 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 			if(!display.isValid()) continue;
 			
 			extrasTickDistanceAnimation(display);
+			extrasTickZoomAnimation(display);
 			extrasRecordTracer(display);
-			if(extrasTickOrbit(display)) continue;
 			
 			// While the player is pointing at the window, keep its orientation still for a moment
 			// so that corners and edges can be clicked reliably
@@ -528,6 +550,9 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		if(keyMoveWindow3rd.consumeClick() && Minecraft.getInstance().screen == null) {
 			CameraType cameraType = Minecraft.getInstance().options.getCameraType();
 			if(cameraType != CameraType.FIRST_PERSON) {
+				// The editor positions the window by hand, so drop pending animations
+				extrasZoomTargets.clear();
+				extrasDistanceTargets.clear();
 				Minecraft.getInstance().setScreen(new WindowDragScreen(extrasSelf()));
 			}
 			else if(Minecraft.getInstance().player != null) {
@@ -806,6 +831,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 			if(saved == null) continue;
 			
 			display.pivot = playerPos.add(saved[0], saved[1], saved[2]);
+			extrasZoomTargets.remove(display);
 			display.zoom = (float) saved[3];
 			if(saved.length >= 5) display.thirdScale = (float) saved[4];
 			display.updateGeometry();
@@ -1043,6 +1069,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		extrasLastCameraType = type;
 		extrasTracers.clear();
 		extrasDistanceTargets.clear();
+		extrasZoomTargets.clear();
 		extrasApplyLayout(newProfile);
 		extrasFlushLayout(true);
 	}
@@ -1539,7 +1566,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 				extrasPulseDistance(extrasChangeDistance(carriedGrab.window, scrollY));
 			}
 			else {
-				carriedGrab.window.zoomBy(-scrollY);
+				extrasResize(carriedGrab.window, -scrollY);
 				extrasPulseSize(scrollY);
 			}
 			saveCurrentPlacement(carriedGrab.window);
@@ -1553,7 +1580,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 				extrasPulseDistance(extrasChangeDistance(hoveredDisplay.target, scrollY));
 			}
 			else {
-				hoveredDisplay.target.zoomBy(-scrollY);
+				extrasResize(hoveredDisplay.target, -scrollY);
 				extrasPulseSize(scrollY);
 			}
 			saveCurrentPlacement(hoveredDisplay.target);
@@ -1562,7 +1589,7 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 		
 		// Alt + scroll on a hovered window scales it up or down
 		if(hoveredDisplay != null && hoveredDisplay.dist >= 0 && altDown) {
-			hoveredDisplay.target.zoomBy(-scrollY);
+			extrasResize(hoveredDisplay.target, -scrollY);
 			extrasPulseSize(scrollY);
 			saveCurrentPlacement(hoveredDisplay.target);
 			return true;
@@ -1665,6 +1692,40 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	private final java.util.Map<WindowDisplay, Vec3> extrasDistanceTargets = new java.util.IdentityHashMap<>();
 
 	@Unique
+	private final java.util.Map<WindowDisplay, Float> extrasZoomTargets = new java.util.IdentityHashMap<>();
+
+	@Unique
+	/* Smoothly resizes a window towards the size the player scrolled to */
+	private void extrasTickZoomAnimation(WindowDisplay display) {
+		Float target = extrasZoomTargets.get(display);
+		if(target == null) return;
+		float next = display.zoom + (target - display.zoom) * 0.25f;
+		if(Math.abs(target - display.zoom) < 0.004f) {
+			display.zoom = target;
+			extrasZoomTargets.remove(display);
+		}
+		else {
+			display.zoom = next;
+		}
+		display.updateGeometry();
+	}
+
+	@Unique
+	/* Resize a window by wheel steps. When smooth animation is on the size eases
+	 * towards the new value instead of jumping there.
+	 */
+	private void extrasResize(WindowDisplay display, double steps) {
+		if(display == null) return;
+		if(!ExtrasOptions.smoothWindowAnimation) {
+			display.zoomBy(steps);
+			return;
+		}
+		float base = extrasZoomTargets.getOrDefault(display, display.zoom);
+		float factor = (float) Math.pow(1.1d, steps);
+		extrasZoomTargets.put(display, (float) Math.clamp(base * factor, 0.15d, 4.0d));
+	}
+
+	@Unique
 	private final java.util.Map<WindowDisplay, java.util.ArrayDeque<Vec3>> extrasTracers = new java.util.IdentityHashMap<>();
 
 	@Unique
@@ -1733,13 +1794,36 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	}
 
 	@Unique
+	private static final java.util.Map<String, net.minecraft.resources.Identifier> extrasIconCache = new java.util.HashMap<>();
+
+	@Unique
+	private static final java.util.Set<String> extrasIconMissing = new java.util.HashSet<>();
+
+	@Unique
+	/* Icon texture of a window, resolved once per application. Looking it up every
+	 * frame re-reads the icon file (and even re-renders SVGs) when an application has
+	 * no usable icon, which is what made the orbit stutter.
+	 */
 	private static net.minecraft.resources.Identifier extrasIconFor(WindowDisplay display) {
 		try {
 			String appId = extrasAppId(display);
 			if(appId == null) return null;
+			net.minecraft.resources.Identifier cached = extrasIconCache.get(appId);
+			if(cached != null) return cached;
+			if(extrasIconMissing.contains(appId)) return null;
+			if(WaylandCraft.instance.xdgManager == null) return null;
 			dev.evvie.waylandcraft.desktop.DesktopEntry entry = WaylandCraft.instance.xdgManager.forAppId(appId);
-			if(entry == null) return null;
-			return entry.getIcon();
+			if(entry == null) {
+				extrasIconMissing.add(appId);
+				return null;
+			}
+			net.minecraft.resources.Identifier icon = entry.getIcon();
+			if(icon == null) {
+				extrasIconMissing.add(appId);
+				return null;
+			}
+			extrasIconCache.put(appId, icon);
+			return icon;
 		}
 		catch(Throwable ignored) {
 			return null;
@@ -1747,20 +1831,113 @@ public abstract class WaylandCraftMixin implements ExtrasLayoutApi {
 	}
 
 	@Unique
-	private boolean extrasTickOrbit(WindowDisplay display) {
-		if(!extrasOrbitActive()) return false;
+	/* Positions of the orbit icons. Kept apart from the window placement on purpose:
+	 * the orbit is a pure decoration, the windows themselves never move for it.
+	 */
+	private final java.util.Map<WindowDisplay, Vec3> extrasOrbitPositions = new java.util.IdentityHashMap<>();
+
+	@Unique
+	private boolean extrasOrbitWasActive = false;
+
+	@Unique
+	private static final java.util.Map<String, java.util.List<Integer>> extrasOrbitPalettes = new java.util.HashMap<>();
+
+	@Unique
+	private static Vec3 extrasOrbitCenter() {
 		Minecraft minecraft = Minecraft.getInstance();
+		return minecraft.player == null ? Vec3.ZERO : minecraft.player.position().add(0, 1.5, 0);
+	}
+
+	@Unique
+	/* Animated world position of one orbit icon. Ring, spiral, grid and sphere
+	 * patterns are supported; icons ease towards their target so the motion stays
+	 * smooth even at a low frame rate.
+	 */
+	private Vec3 extrasOrbitPosition(WindowDisplay display, Vec3 center, long now) {
 		int count = Math.max(1, displays.size());
 		int index = Math.max(0, displays.indexOf(display));
-		double angle = System.currentTimeMillis() / 1400.0 + index * (Math.PI * 2.0 / count);
-		Vec3 center = minecraft.player.position().add(0, 1.5, 0);
-		double radius = 2.3;
-		Vec3 target = center.add(Math.cos(angle) * radius, Math.sin(angle * 2.0) * 0.35, Math.sin(angle) * radius);
-		display.pivot = display.pivot.add(target.subtract(display.pivot).scale(0.12));
-		display.followScale = 1.0f;
-		display.billboard = true;
-		display.updateGeometry();
-		return true;
+		double time = now / 1400.0;
+		int pattern = Math.clamp(ExtrasOptions.orbitPattern, 1, 4);
+		Vec3 target;
+		
+		if(pattern == 2) {
+			// Spiral staircase around the player
+			double angle = time + index * 0.85;
+			double radius = 1.5 + (index % 5) * 0.45;
+			target = center.add(Math.cos(angle) * radius, -0.6 + index * 0.45, Math.sin(angle) * radius);
+		}
+		else if(pattern == 3) {
+			// Flat grid of icons in front of the player
+			Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+			Vec3 forward = new Vec3(camera.forwardVector()).normalize();
+			Vec3 up = new Vec3(camera.upVector()).normalize();
+			Vec3 right = forward.cross(up).normalize();
+			int columns = Math.clamp(count, 1, 4);
+			int column = index % columns;
+			int row = index / columns;
+			double spacing = 1.1;
+			double x = (column - (columns - 1) / 2.0) * spacing;
+			double y = -row * spacing + (count / columns) * spacing * 0.5;
+			target = center.add(forward.scale(2.5)).add(right.scale(x)).add(up.scale(y));
+		}
+		else if(pattern == 4) {
+			// Slowly rotating sphere
+			double golden = Math.PI * (3.0 - Math.sqrt(5.0));
+			double phi = index * golden + time * 0.5;
+			double theta = Math.acos(1.0 - 2.0 * (index + 0.5) / count);
+			double radius = 2.4;
+			target = center.add(Math.sin(theta) * Math.cos(phi) * radius, Math.cos(theta) * radius, Math.sin(theta) * Math.sin(phi) * radius);
+		}
+		else {
+			double angle = time + index * (Math.PI * 2.0 / count);
+			target = center.add(Math.cos(angle) * 2.3, Math.sin(angle * 2.0) * 0.35, Math.sin(angle) * 2.3);
+		}
+		
+		Vec3 current = extrasOrbitPositions.get(display);
+		Vec3 next = current == null ? target : current.add(target.subtract(current).scale(0.12));
+		extrasOrbitPositions.put(display, next);
+		return next;
+	}
+
+	@Unique
+	/* Tint of an orbit icon: 0 keeps the natural application icon, the other
+	 * palettes colour them by position.
+	 */
+	private static int extrasOrbitTint(WindowDisplay display, long now) {
+		int palette = Math.clamp(ExtrasOptions.orbitPalette, 0, 5);
+		if(palette == 0) return 0xFFFFFFFF;
+		int index = Math.max(0, WaylandCraft.instance.displays.indexOf(display));
+		java.util.List<Integer> colors = extrasOrbitPalette(palette);
+		return colors.get(index % colors.size());
+	}
+
+	@Unique
+	private static java.util.List<Integer> extrasOrbitPalette(int palette) {
+		String key = "palette" + palette;
+		java.util.List<Integer> cached = extrasOrbitPalettes.get(key);
+		if(cached != null) return cached;
+		java.util.List<Integer> colors = new java.util.ArrayList<>();
+		switch(palette) {
+			case 1 -> { // rainbow
+				int[] rainbow = {0xFFFF3B30, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759, 0xFF00C7BE, 0xFF30B0C7, 0xFF007AFF, 0xFF5856D6, 0xFFAF52DE, 0xFFFF2D55};
+				for(int color : rainbow) colors.add(color);
+			}
+			case 2 -> { // ocean
+				int[] ocean = {0xFF33A1FF, 0xFF00A8CC, 0xFF00E5C0, 0xFF2E7BFF, 0xFF7FD8FF, 0xFF00D1FF};
+				for(int color : ocean) colors.add(color);
+			}
+			case 3 -> { // sunset
+				int[] sunset = {0xFFFFB300, 0xFFFF6B00, 0xFFFF4E7A, 0xFFFF2E63, 0xFFFFD166};
+				for(int color : sunset) colors.add(color);
+			}
+			case 4 -> { // forest
+				int[] forest = {0xFF7BD389, 0xFF29C46B, 0xFF00A86B, 0xFFB6E36B, 0xFF4CAF50};
+				for(int color : forest) colors.add(color);
+			}
+			default -> colors.add(0xFFFFFFFF);
+		}
+		extrasOrbitPalettes.put(key, colors);
+		return colors;
 	}
 
 	@Unique

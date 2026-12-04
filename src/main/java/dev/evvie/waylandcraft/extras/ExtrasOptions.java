@@ -11,6 +11,9 @@ public final class ExtrasOptions {
 	public static boolean windowTracers = false;
 	public static boolean bowClosesWindows = false;
 	public static boolean orbitIcons = false;
+	public static int orbitIconSize = 90;
+	public static int orbitPattern = 1;
+	public static int orbitPalette = 0;
 	public static boolean appParticleColors = true;
 
 	private ExtrasOptions() {}
@@ -24,6 +27,9 @@ public final class ExtrasOptions {
 			windowTracers = wlc.settingsManager.getBooleanSetting("windowTracers");
 			bowClosesWindows = wlc.settingsManager.getBooleanSetting("bowClosesWindows");
 			orbitIcons = wlc.settingsManager.getBooleanSetting("orbitIcons");
+			orbitIconSize = wlc.settingsManager.getIntSetting("orbitIconSize");
+			orbitPattern = wlc.settingsManager.getIntSetting("orbitPattern");
+			orbitPalette = wlc.settingsManager.getIntSetting("orbitPalette");
 			appParticleColors = wlc.settingsManager.getBooleanSetting("appParticleColors");
 		}
 		catch(Throwable ignored) {

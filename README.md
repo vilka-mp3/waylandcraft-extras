@@ -3,13 +3,13 @@
 A client-side add-on for **[WaylandCraft](https://github.com/EVV1E/waylandcraft)** — a Wayland compositor that runs inside Minecraft. Extras makes real application windows feel native: per-camera layouts, a smooth carry mode, a third-person editor, app-info tooltips, tabbed settings with a Fun section, and optional Mod Menu support.
 
 [![Repository](https://img.shields.io/badge/GitHub-waylandcraft--extras-3b82f6)](https://github.com/vilka-mp3/waylandcraft-extras)
-[![Release](https://img.shields.io/badge/release-v0.4.0-22c55e)](https://github.com/vilka-mp3/waylandcraft-extras/releases)
+[![Release](https://img.shields.io/badge/release-v0.4.1-22c55e)](https://github.com/vilka-mp3/waylandcraft-extras/releases)
 [![License: GPLv3](https://img.shields.io/badge/license-GPL--3.0-orange)](LICENSE)
 
 | | |
 | --- | --- |
 | **Mod ID** | `waylandcraft_extras` |
-| **Version** | 0.4.0 |
+| **Version** | 0.4.1 |
 | **Minecraft** | 26.1.2 (Fabric) |
 | **Base mod** | WaylandCraft 2.1.0 |
 | **Authors** | vilka; WaylandCraft by EVV1E |
@@ -18,7 +18,7 @@ A client-side add-on for **[WaylandCraft](https://github.com/EVV1E/waylandcraft)
 | **Original mod** | https://github.com/EVV1E/waylandcraft |
 | **Issues** | https://github.com/vilka-mp3/waylandcraft-extras/issues |
 
-> This is an add-on, not a replacement for the base mod. Both jars are required: `waylandcraft-2.1.0.jar` **and** `waylandcraft-extras-0.4.0.jar`, plus Fabric API.
+> This is an add-on, not a replacement for the base mod. Both jars are required: `waylandcraft-2.1.0.jar` **and** `waylandcraft-extras-0.4.1.jar`, plus Fabric API.
 
 ## Screenshot
 
@@ -30,13 +30,13 @@ A client-side add-on for **[WaylandCraft](https://github.com/EVV1E/waylandcraft)
 Position and size are stored separately for three camera profiles: first person, third-person front (the "second person" view) and third-person back. Switching the camera restores each window to its saved place; a closed window forgets its size and position completely.
 
 ### X carry mode (pick up, drag, resize)
-Hold **X** and click a window to pick it up. The window **stays exactly where it was** until you actually move — no snap when grabbing. After that it follows the camera smoothly, the wheel changes its size, **Ctrl + wheel** changes the distance (with a smooth slide animation), and **Alt + wheel** resizes the aimed window.
+Hold **X** and click a window to pick it up. The window **stays exactly where it was** until you actually move — no snap when grabbing. After that it follows the camera smoothly, the wheel changes its size (smoothly animated), **Ctrl + wheel** changes the distance (with a smooth slide animation), and **Alt + wheel** resizes the aimed window.
 
 ### M third-person window editor
 Press **M** in third person: the world stays visible, windows can be dragged and resized with the mouse, and the HUD shows the current size and distance. The editor does not open in first person.
 
 ### App-info tooltips
-Window items in the inventory show a vanilla-style tooltip with the application name, **CPU / RAM / GPU** usage, the window title (browser tab, Discord channel, …), the two dominant colours of the app icon and the add-on signature.
+Window items in the inventory show a compact tooltip: the application name, one **CPU / RAM / GPU** line, the window title (browser tab, Discord channel, …) when it differs from the app name, and the two dominant colours of the app icon.
 
 ### Tabbed settings + Fun section
 The settings screen has tabs: **General**, **First person**, **Third person** and **Fun**. General includes the English/Russian switch for the add-on's own texts, tooltip and animation toggles. Fun contains:
@@ -44,7 +44,7 @@ The settings screen has tabs: **General**, **First person**, **Third person** an
 - **Arrows close applications** — an arrow hitting a window terminates that app;
 - **Window tracers** — a coloured ribbon follows moving windows;
 - **App colours for Inventory Particles** — the two dominant app colours are exposed to the Inventory Particles mod;
-- **Orbit icons in front view (2nd person)** — in the front view the applications shrink into their inventory-style icons and slowly orbit around the player.
+- **Orbit icons in front view (2nd person)** — in the front view the applications shrink into their inventory-style icons that float around the player. Icon size, pattern (ring, spiral, grid, sphere) and colour palette are configurable; the orbit has its own memory and never moves the real windows.
 
 ### Follow mode
 Hover a window and press **R**: it smoothly follows the player; press **R** again to stop. Settings control the side, distance, screen-edge snapping and sizes. Dragging temporarily freezes following.
@@ -69,7 +69,7 @@ The host clipboard (text, images, files) is bridged into the compositor, and app
 2. Download WaylandCraft **2.1.0** from the [upstream project](https://github.com/EVV1E/waylandcraft).
 3. Put into `mods/`:
    - `waylandcraft-2.1.0.jar`;
-   - `waylandcraft-extras-0.4.0.jar`;
+   - `waylandcraft-extras-0.4.1.jar`;
    - `fabric-api-...jar`.
 4. Launch the game with Java 25.
 
@@ -96,7 +96,7 @@ cd ../waylandcraft-kill && ./gradlew compileJava
 cd ../waylandcraft-extras && ./gradlew build
 ```
 
-Output: `build/libs/waylandcraft-extras-0.4.0.jar` and `-sources.jar`.
+Output: `build/libs/waylandcraft-extras-0.4.1.jar` and `-sources.jar`.
 
 Mod Menu support is optional: with the Mod Menu jar available (local default or `-Pmodmenu_jar=/path/to/modmenu.jar`) the integration is compiled, otherwise it is skipped and the build still succeeds.
 
@@ -131,7 +131,7 @@ Distributed under the **GNU GPL v3** (see [LICENSE](LICENSE)), like the base Way
 2. Скачай базовый мод **WaylandCraft 2.1.0** из [оригинального репозитория](https://github.com/EVV1E/waylandcraft).
 3. В папку `mods/` положи:
    - `waylandcraft-2.1.0.jar` — базовый мод;
-   - `waylandcraft-extras-0.4.0.jar` — это дополнение;
+   - `waylandcraft-extras-0.4.1.jar` — это дополнение;
    - `fabric-api-...jar`.
 4. Запускай игру на **Java 25**.
 
@@ -154,14 +154,14 @@ Distributed under the **GNU GPL v3** (see [LICENSE](LICENSE)), like the base Way
 ### Как это работает
 
 - **Раскладки по камерам.** Позиция и размер окон запоминаются отдельно для 1-го лица, вида спереди («2-е лицо») и 3-го лица. Закрытое окно забывает свой размер и место.
-- **Переноска (X).** Взял окно — оно стоит на месте, пока ты не двинешься. Дальше плавно летит за камерой: колесо — размер, **Ctrl+колесо** — дистанция (с анимацией), **Alt+колесо** — размер окна под прицелом.
+- **Переноска (X).** Взял окно — оно стоит на месте, пока ты не двинешься. Дальше плавно летит за камерой: колесо — размер (тоже с плавной анимацией), **Ctrl+колесо** — дистанция (с анимацией), **Alt+колесо** — размер окна под прицелом.
 - **Редактор (M).** В 3-м лице таскай окна мышью, тяни за край — размер, колесо — размер, **Ctrl+колесо** — дистанция. Внизу HUD показывает размер и дистанцию.
 - **Следование (R).** Окно плавно летит рядом с игроком; настройки — сторона, дистанция, прижатие к краю экрана.
 - **Менеджер окон (B).** Кнопки **Убить** (завершить приложение), **Ко мне** (повернуть к игроку), справка, скрытие/закрепление, выдача окна предметом.
 - **Лаунчер (V).** Все / Недавние / Избранные, поиск, категории, звёздочка для избранного.
-- **Тултипы.** Наведись на предмет-окно в инвентаре: имя приложения, **ЦП / ОЗУ / ГП**, заголовок окна (вкладка браузера, канал Discord), две цветные плашки палитры иконки.
+- **Тултипы.** Наведись на предмет-окно в инвентаре: имя приложения, одна строка **ЦП / ОЗУ / ГП**, заголовок окна (вкладка браузера, канал Discord) и две цветные плашки палитры иконки — без отладочных Handle/Owner.
 - **Настройки вкладками:** Общие, 1-е лицо, 3-е лицо, Fun.
-- **Fun:** стрелы закрывают приложения; трейсеры (лента за движущимися окнами); цвета приложения для мода Inventory Particles; орбита иконок в виде спереди — приложения превращаются в иконки и крутятся вокруг игрока (без белой обводки).
+- **Fun:** стрелы закрывают приложения; трейсеры (лента за движущимися окнами); цвета приложения для мода Inventory Particles; орбита иконок в виде спереди — приложения превращаются в иконки и крутятся вокруг игрока (без белой обводки). У орбиты свои настройки: размер иконок (%), узор (1 кольцо, 2 спираль, 3 сетка, 4 сфера) и палитра (0 обычные, 1 радуга, 2 океан, 3 закат, 4 лес, 5 моно).
 
 ### Сборка из исходников
 
@@ -172,7 +172,7 @@ cd ../waylandcraft-kill && ./gradlew compileJava
 cd ../waylandcraft-extras && ./gradlew build
 ```
 
-Готовый jar: `build/libs/waylandcraft-extras-0.4.0.jar`. Mod Menu подключается опционально (`-Pmodmenu_jar=...`). Нативная библиотека уже лежит в jar. Релизные файлы собираются скриптом `./scripts/release.sh` в папку `dist/`.
+Готовый jar: `build/libs/waylandcraft-extras-0.4.1.jar`. Mod Menu подключается опционально (`-Pmodmenu_jar=...`). Нативная библиотека уже лежит в jar. Релизные файлы собираются скриптом `./scripts/release.sh` в папку `dist/`.
 
 ### Ссылки
 

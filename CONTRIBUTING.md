@@ -33,7 +33,7 @@ Thanks for your interest in the project! The add-on is distributed under the **G
    ./gradlew build
    ```
 
-   The jar ends up in `build/libs/waylandcraft-extras-0.4.0.jar`. If the fork lives elsewhere, pass the path: `./gradlew build -Pwc_fork_dir=/path/to/fork`.
+   The jar ends up in `build/libs/waylandcraft-extras-0.4.1.jar`. If the fork lives elsewhere, pass the path: `./gradlew build -Pwc_fork_dir=/path/to/fork`.
 
 4. Follow the existing code style (tabs, indentation, meaningful comments). Do not reformat files you are not changing — such diffs are hard to review.
 
@@ -43,7 +43,7 @@ A successful compile is not enough — verify the change in game:
 
 1. Build the jar and put it into the `mods/` folder of a clean Fabric 26.1.2 profile:
    - `waylandcraft-2.1.0.jar` (base mod);
-   - `waylandcraft-extras-0.4.0.jar`;
+   - `waylandcraft-extras-0.4.1.jar`;
    - Fabric API.
 2. Launch the game with Java 25 on Linux x86_64 with a Wayland session.
 3. Check the affected features and their combinations: layouts when switching the camera view, follow mode (**R**), dragging (**M**), window manager (**B**), app launcher (**V**), clipboard.

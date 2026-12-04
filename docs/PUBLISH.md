@@ -219,7 +219,7 @@ A release is the page users download the jar from. Build locally (the CI of this
 
 ### 5.1. Build the artifacts
 
-The current version lives in `gradle.properties` (`version=0.4.0`). In the examples below it is `<version>`.
+The current version lives in `gradle.properties` (`version=0.4.1`). In the examples below it is `<version>`.
 
 ```sh
 ./gradlew build
@@ -249,7 +249,7 @@ The script reads the version from `gradle.properties`, builds the project and pu
 ### 5.2. Source archive by hand
 
 ```sh
-VERSION="$(sed -n 's/^version=//p' gradle.properties | head -n1)"   # currently 0.4.0
+VERSION="$(sed -n 's/^version=//p' gradle.properties | head -n1)"   # currently 0.4.1
 mkdir -p dist
 git archive --format=zip --prefix="waylandcraft-extras-${VERSION}/" \
   -o "dist/waylandcraft-extras-${VERSION}-source.zip" HEAD
@@ -268,16 +268,16 @@ git push origin "v${VERSION}"
 ### 5.4. Create the release in the web UI (when `gh` is not installed)
 
 1. Open the repository → **Releases** → **Draft a new release**.
-2. **Choose a tag** → `v0.4.0` (or the current version).
-3. Title: `WaylandCraft Extras 0.4.0`.
+2. **Choose a tag** → `v0.4.1` (or the current version).
+3. Title: `WaylandCraft Extras 0.4.1`.
 4. Description — requirements and changes, for example:
 
    > Add-on for WaylandCraft 2.1.0 (Minecraft 26.1.2, Fabric Loader 0.20.1, Java 25, Linux x86_64/Wayland). Requires `waylandcraft-2.1.0.jar` and Fabric API in `mods/`. Adds sectioned settings with a Russian/English switch and optional Mod Menu support, per-camera window layouts, follow mode, carry mode (X), the third-person editor (M), and fixes the Alt+Q capture-overlay crash.
 
 5. **Attach binaries**: the files from `dist/`:
-   - `waylandcraft-extras-0.4.0.jar`;
-   - `waylandcraft-extras-0.4.0-sources.jar`;
-   - `waylandcraft-extras-0.4.0-source.zip`.
+   - `waylandcraft-extras-0.4.1.jar`;
+   - `waylandcraft-extras-0.4.1-sources.jar`;
+   - `waylandcraft-extras-0.4.1-source.zip`.
 6. **Publish release**.
 
 ### 5.5. The same release through `gh` (if you install the CLI)
@@ -372,7 +372,7 @@ The add-on compiles not against stock WaylandCraft 2.1.0 but against a fork with
 - [ ] `git ls-files -ci --exclude-standard` is empty;
 - [ ] `./gradlew build` passes (JDK 25, WaylandCraft fork next to the project);
 - [ ] `./scripts/release.sh` produced `dist/` (jar + sources + source.zip + SHA256SUMS);
-- [ ] the `v<version>` tag is created and pushed (`v0.4.0`);
+- [ ] the `v<version>` tag is created and pushed (`v0.4.1`);
 - [ ] the GitHub release contains both jars and the source archive;
 - [ ] the release description lists the requirements (WaylandCraft 2.1.0, Java 25, Linux x86_64);
 - [ ] `LICENSE` and the EVV1E credits are in place;

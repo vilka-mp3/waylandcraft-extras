@@ -10,10 +10,10 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.renderer.SubmitNodeCollector.CustomGeometryRenderer;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.phys.Vec3;
 
@@ -22,9 +22,14 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class ExtrasIconRenderer {
 
+	/* Building a render type per icon per frame allocates every frame; icons keep
+	 * their texture for the whole session, so the type can be cached as well.
+	 */
+	private static final java.util.Map<Identifier, RenderType> TYPE_CACHE = new java.util.HashMap<>();
+
 	private ExtrasIconRenderer() {}
 
-	public static void renderIcon(LevelRenderContext ctx, Identifier texture, Vec3 center, float size) {
+	public static void renderIcon(LevelRenderContext ctx, Identifier texture, Vec3 center, float size, int tint) {
 		Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
 		Vec3 forward = new Vec3(camera.forwardVector()).normalize();
 		Vec3 up = new Vec3(camera.upVector()).normalize();
@@ -40,12 +45,12 @@ public final class ExtrasIconRenderer {
 		PoseStack poseStack = ctx.poseStack();
 		poseStack.pushPose();
 		poseStack.translate(-cameraPos.x, -cameraPos.y, -cameraPos.z);
-		ctx.submitNodeCollector().submitCustomGeometry(poseStack, RenderTypes.entityCutout(texture),
-				new IconQuad(topLeft, spanX, spanY));
+		RenderType type = TYPE_CACHE.computeIfAbsent(texture, RenderTypes::entityCutout);
+		ctx.submitNodeCollector().submitCustomGeometry(poseStack, type, new IconQuad(topLeft, spanX, spanY, tint));
 		poseStack.popPose();
 	}
 
-	private record IconQuad(Vec3 origin, Vec3 spanX, Vec3 spanY) implements CustomGeometryRenderer {
+	private record IconQuad(Vec3 origin, Vec3 spanX, Vec3 spanY, int tint) implements CustomGeometryRenderer {
 
 		@Override
 		public void render(Pose pose, VertexConsumer buffer) {
@@ -59,7 +64,7 @@ public final class ExtrasIconRenderer {
 			Vector4f p3 = pose.pose().transform(new Vector4f((float) br.x, (float) br.y, (float) br.z, 1.0f));
 			Vector4f p4 = pose.pose().transform(new Vector4f((float) tr.x, (float) tr.y, (float) tr.z, 1.0f));
 
-			int color = ARGB.white(1.0f);
+			int color = tint;
 			float nx = 0.0f;
 			float ny = 1.0f;
 			float nz = 0.0f;
