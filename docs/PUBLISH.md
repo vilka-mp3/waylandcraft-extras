@@ -25,7 +25,7 @@ git config --global user.name "Ваше Имя"
 git config --global user.email "you@example.com"
 ```
 
-Уже сделанные коммиты подписаны как `vilka <vilka@cachyos>`. Для приватного репозитория это нормально; для будущих коммитов при желании укажите GitHub-noreply адрес (`git config user.email "..."`). Переписывать историю ради этого не нужно.
+Все коммиты подписаны как `vilka <356572608+vilka-mp3@users.noreply.github.com>` — личный hostname в историю не попадает. Для будущих коммитов достаточно `git config user.email "356572608+vilka-mp3@users.noreply.github.com"` и `git config user.name "vilka"`.
 
 ## 1. Вариант A — SSH (рекомендуется)
 
